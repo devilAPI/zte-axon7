@@ -1,6 +1,6 @@
 <div align="center">
 
-# 📱 ZTE Axon 7 — new life
+# zte-axon7
 
 **LineageOS 22.2 · LineageOS 24 · Nura (Linux)**
 for the ZTE Axon 7 (`ailsa_ii` / `axon7`, Snapdragon 820)
