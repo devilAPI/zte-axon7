@@ -4,6 +4,7 @@
 |---|---|---|
 | **Nura** (Linux, based on postmarketOS) | beta | on its own, from the microSD card: [INSTALL-NURA.md](INSTALL-NURA.md) |
 | **LineageOS 22.2** (Android 15) | unofficial release | TWRP zip: [newest release](https://github.com/devilAPI/zte-axon7/releases/tag/lineageos-latest) (requirements in its notes: Oreo universal bootloader; works with or without the community vendor partition); developers: [DEV-MULTIBOOT.md](DEV-MULTIBOOT.md) |
+| **LineageOS 24** (Android 17, mainline Linux) | alpha | stand-alone TWRP zip on the **stock partition layout** (no multi-boot, boot menu or vendor partition): [newest release](https://github.com/devilAPI/zte-axon7/releases/tag/lineageos-24-latest) (requirements in its notes); the installer refuses a phone still on the developer `los_*` layout |
 | **iOS 16.7.16** | alpha | no downloads during the alpha (built on your PC from Apple's IPSW); developers: [DEV-MULTIBOOT.md](DEV-MULTIBOOT.md) |
 
 The multi-boot setup (boot menu with all three systems) is the development

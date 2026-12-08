@@ -11,10 +11,11 @@
 #     LineageOS 22.2's fstab requires ext4: first boot fails with
 #     "invalid magic", apexd aborts and the phone restarts in a loop)
 #   - whether the community vendor partition exists (LineageOS 22.2 works
-#     with or without it: the zip picks the stock layout; LineageOS 24 reads
-#     its GPU firmware from it)
-#   - for LineageOS 24: the multi-boot partitions (los_boot, los_metadata,
-#     los_data) and the boot menu
+#     with or without it; the LineageOS 24 release zip uses it only as the
+#     preferred source for the GPU firmware, which it copies to /metadata)
+#   - for LineageOS 24: the stock partitions (boot, system, userdata, cache);
+#     a phone that still has the developer multi-boot partitions is refused by
+#     the release installer
 #
 # Usage:
 #   axon7-preflight.sh [--rom generic|los22|los24|nura|ios] [--props FILE]
@@ -217,7 +218,7 @@ if v=$(part vendor); then
 		warn "vendor is smaller than 384 MiB; LineageOS needs about 403 MB (512 MiB partition)"
 	fi
 	case $rom in
-		los24) say "        LineageOS 24 reads a530_zap (GPU firmware) from it read-only; do not wipe Vendor" ;;
+		los24) say "        LineageOS 24 can use it as the GPU firmware source; it copies a530_zap to /metadata/axon7-fw" ;;
 		los22) say "        LineageOS 22.2 writes system/vendor here when it is >= 512 MiB; keep it" ;;
 		nura)  say "        Nura also falls back to the system partition if there is no vendor" ;;
 	esac
@@ -225,29 +226,32 @@ else
 	case $rom in
 		los22) warn "no vendor partition (ZTE's original layout): the 22.2 zip detects this and installs the"
 		       say "        stock-layout image (vendor files inside system); no repartitioning needed" ;;
-		los24) bad "no vendor partition: LineageOS 24 loads its GPU firmware from it (black screen without it)"
-		       say "        Create one with tools/axon7-make-vendor.sh, or install LineageOS 22.2 first." ;;
-		*) warn "no vendor partition (fine for Nura/iOS and the 22.2 stock-layout zip; LOS 24 needs one)" ;;
+		los24) say "no vendor partition (the stock layout): fine, the release zip gets a530_zap from the"
+		       say "        old system ROM or from its own staged copy in /metadata/axon7-fw on cache" ;;
+		*) warn "no vendor partition (fine for Nura/iOS and the 22.2 stock-layout zip; the LOS 24 release zip does not need one)" ;;
 	esac
 fi
 say ""
 
 # --- multi-boot / other partitions ---------------------------------------
 if [ "$rom" = los24 ]; then
-	say "LineageOS 24 multi-boot partitions"
-	for p in boot los_boot los_metadata los_data system; do
+	say "LineageOS 24 stock partitions (release zip)"
+	for p in boot system userdata cache; do
 		if b=$(part "$p"); then
 			ok "$p -> $b ($(part_size_mib "$b" || echo '?') MiB)"
 		else
-			bad "no $p partition: LineageOS 24 only installs into the multi-boot layout (DEV-MULTIBOOT.md)"
+			bad "no $p partition: the release zip writes boot/system/userdata and needs cache for /metadata"
 		fi
 	done
-	if b=$(part boot); then
-		if dd if="$b" bs=1048576 count=16 2>/dev/null | tr -c 'A-Za-z' '\n' | grep -q '^LineageOS$'; then
-			ok "boot contains a boot menu with a LineageOS entry"
-		else
-			warn "no 'LineageOS' label in the first 16 MiB of boot (menu compressed? the installer also checks gunzip'd pages)"
-		fi
+	mb=
+	for p in los_boot los_metadata los_data; do
+		b=$(part "$p") || continue
+		mb="$mb $p"
+	done
+	if [ -n "$mb" ]; then
+		bad "multi-boot layout present ($mb )"
+		say "        The standalone release zip refuses it: there userdata is the original Android data"
+		say "        (iOS on our phone). Restore the stock GPT first, or keep the developer multi-boot build."
 	fi
 	say ""
 elif [ "$rom" = nura ]; then

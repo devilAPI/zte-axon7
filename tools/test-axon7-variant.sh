@@ -139,6 +139,18 @@ r4=$tmp/r4	# stock layout: ext4 userdata, no vendor partition
 cp -r "$r2" "$r4"
 rm -f "$r4/dev/block/bootdevice/by-name/vendor" "$r4/sys/class/block/vendor/size"
 
+r5=$tmp/r5	# stock layout for LOS 24: no los_*, no vendor, cache present
+cp -r "$r2" "$r5"
+rm -f "$r5/dev/block/bootdevice/by-name/vendor" "$r5/sys/class/block/vendor/size"
+for p in los_boot los_metadata los_data; do
+	rm -f "$r5/dev/block/bootdevice/by-name/$p" "$r5/sys/class/block/$p/size"
+done
+mkpart "$r5" cache 8192
+
+r6=$tmp/r6	# stock layout without cache
+cp -r "$r5" "$r6"
+rm -f "$r6/dev/block/bootdevice/by-name/cache" "$r6/sys/class/block/cache/size"
+
 # --- preflight ------------------------------------------------------------
 printf 'preflight\n'
 check_grep "A2017U is recognised" "variant: A2017U" \
@@ -153,12 +165,12 @@ check "los22 passes without vendor (stock layout; warning only)" \
 	env AXON7_ROOT="$r4" "$here/axon7-preflight.sh" --props "$props" --rom los22
 check_grep "los22 warns about the missing vendor partition" "stock-layout image" \
 	env AXON7_ROOT="$r4" "$here/axon7-preflight.sh" --props "$props" --rom los22
-check_fails "los24 still refuses a missing vendor partition" \
-	env AXON7_ROOT="$r4" "$here/axon7-preflight.sh" --props "$props" --rom los24
-check "los24 passes with the multi-boot partitions" \
+check "los24 passes on the stock layout (no vendor needed)" \
+	env AXON7_ROOT="$r5" "$here/axon7-preflight.sh" --props "$props" --rom los24
+check_fails "los24 refuses the developer multi-boot layout" \
 	env AXON7_ROOT="$r1" "$here/axon7-preflight.sh" --props "$props" --rom los24
-check_fails "los24 refuses a missing los_data" \
-	env AXON7_ROOT="$r3" "$here/axon7-preflight.sh" --props "$props" --rom los24
+check_fails "los24 refuses a missing cache partition" \
+	env AXON7_ROOT="$r6" "$here/axon7-preflight.sh" --props "$props" --rom los24
 check "generic does not fail on f2fs (Nura/iOS do not use it)" \
 	env AXON7_ROOT="$r1" "$here/axon7-preflight.sh" --props "$props"
 

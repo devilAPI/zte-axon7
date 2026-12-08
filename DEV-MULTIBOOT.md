@@ -4,6 +4,10 @@
 phone (developed on an A2017G; A2017U/A2017 notes below): a boot menu after
 the ZTE logo starts iOS, Nura (postmarketOS) or LineageOS. To just use Nura, follow [INSTALL-NURA.md](INSTALL-NURA.md)
 instead; LineageOS on its own is a TWRP zip ([newest release](https://github.com/devilAPI/zte-axon7/releases/tag/lineageos-latest)).
+**LineageOS 24's release zip is stand-alone**: it installs on the stock
+partition layout and does not use this setup (the installer refuses a phone
+that still has the `los_*` partitions). This guide covers LineageOS 22.2 in
+the multi-boot slot and the LOS 24 developer build.
 iOS is **alpha**: no downloads; this guide builds iOS and the multi-boot
 LineageOS from source.
 

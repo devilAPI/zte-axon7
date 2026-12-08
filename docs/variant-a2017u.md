@@ -145,7 +145,7 @@ partition. It never writes EFS/persist/modem/bootloader.
 | **iOS 16** (alpha) | Untested. The boot shim/iOS root are the same; unlock the bootloader first (the B35 no-fastboot route above), then follow [DEV-MULTIBOOT.md](../DEV-MULTIBOOT.md). GPU zap firmware is read from `vendor/firmware` or, without a vendor partition, from `system/vendor/firmware`; the guide already has that fallback. iOS has no cellular support on this port, so there is nothing to claim there. |
 | **Nura** (mainline Linux) | Untested on U. It does not need fastboot or the vendor partition: `boot.img` and the microSD image go through TWRP, and at first start it copies firmware from the phone's `modem`, `vendor` (or `system`) partitions read-only. Use an **A2017U modem/firmware** base. Calls/SMS/data are unverified on the U; Nura's cellular status is independent of the model and still open. |
 | **LineageOS 22.2** | The only ROM with an A2017U report: 22.2-20261109 boots (4 GB / 64 GB, Android 15, orange verified boot, TZ.BF.4.0.1-00353). Requires the Oreo bootstack, the 512 MiB vendor partition and **ext4** userdata. SIM/calls/data untested on U. Read [XDA-POST-LINEAGEOS.md](../XDA-POST-LINEAGEOS.md) and run the preflight. |
-| **LineageOS 24** (mainline) | Untested on U. It is a multi-boot-only TWRP zip: it needs the `axon7-tripleboot-gpt` layout and a vendor partition for the GPU zap firmware (from LineageOS 16-18.1/22.2). Its own `ci/update-binary` already accepts `ailsa_ii`/`axon7`/`A2017U` and checks the partition sizes and read-back before touching anything. No radio HAL yet, so cellular is not applicable. |
+| **LineageOS 24** (mainline) | Untested on U. The release zip is **stand-alone**: it installs on the stock partition layout (`boot`, `system`, `userdata`, `cache`) and needs neither the `axon7-tripleboot-gpt` layout nor a vendor partition. The GPU zap comes from the old system ROM, a vendor partition if present, or the previous install's cache; the installer refuses a phone with the `los_*` partitions. Its `ci/update-binary` accepts `ailsa_ii`/`axon7`/`A2017U` and checks the partition sizes and read-back before touching anything. Run `tools/axon7-preflight.sh --rom los24`. No radio HAL yet, so cellular is not applicable. |
 
 ## Cellular diagnostic for the A2017U (issue #1 follow-up)
 
@@ -202,12 +202,14 @@ adb push tools/axon7-preflight.sh /tmp/ && adb shell sh /tmp/axon7-preflight.sh 
 ```
 
 Read-only; exit 1 if it finds a blocker (f2fs where ext4 is required, missing
-multi-boot partitions for LOS 24, wrong TZ for 22.2). A missing vendor
-partition is only a **warning** for `--rom los22`: the stock-layout 22.2 zip
-(branch `agent/stock22`, not merged into main yet) installs the vendor files
-inside system without repartitioning. For `--rom los24` it remains a blocker
-because that ROM reads the GPU firmware from vendor. Run it in TWRP or as
-root. It is one script for all four ROMs, deliberately not copied into
+stock partitions for the LOS 24 release zip or a phone still on the developer
+`los_*` layout, wrong TZ for 22.2). A missing vendor partition is only a
+**warning** for `--rom los22`: the stock-layout 22.2 zip (branch
+`agent/stock22`) installs the vendor files inside system without
+repartitioning. `--rom los24` does not need a vendor partition either: the
+release zip copies the GPU firmware to `/metadata` (from the old system, a
+vendor partition if present, or the previous install's cache). Run it in TWRP
+or as root. It is one script for all four ROMs, deliberately not copied into
 each tree.
 
 The hardware-only checks (real first boot, modem path, calls/SMS/data, TZ

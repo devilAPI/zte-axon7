@@ -35,8 +35,10 @@ Claude installs, you look at the screen. Battery above 50 %.
   create one (Claude would use the sgdisk steps from INSTALL.md), or on any
   phone that already has it. Check Settings > About phone > Android
   security update = 2026-11-01.
-- [ ] **LineageOS 24 standalone release zip** (`lineage-24-20261126`, 1.05 GB):
-  same vendor-partition need. Expect: no boot menu, setup wizard, NFC toggle.
+- [ ] **LineageOS 24 stand-alone release zip** (`lineage-24-YYYYMMDD`):
+  stock layout only (no `los_*`, no vendor partition needed). Expect: no boot
+  menu, setup wizard, NFC toggle. First install needs an old system ROM for
+  the GPU zap; a reflash reuses the copy in `/metadata/axon7-fw` on cache.
   Afterwards decide whether Claude may publish it as a **draft GitHub
   pre-release** (it will not publish without your OK).
 
@@ -191,11 +193,11 @@ the shrunken partition.
       - [ ] Report exactly which of the three works; "SIM detected" alone is not "cellular works".
 - [ ] Note whether `/data` stayed ext4 after the first boot (`tools/axon7-preflight.sh --rom los22` again).
 
-### C. LineageOS 24 (multi-boot, untested on U)
+### C. LineageOS 24 (stand-alone zip, untested on U)
 
-- [ ] Only after the multi-boot layout and a vendor partition exist. Run `tools/axon7-preflight.sh --rom los24`; all of `boot`, `los_boot`, `los_metadata`, `los_data`, `system`, `vendor` must be present.
-- [ ] Install by ADB sideload as in the XDA post; the installer verifies every write. First start 4-6 min.
-- [ ] `adb logcat -b all -d`, `adb shell dmesg`; check the screen/GPU (a black screen usually means no `a530_zap` on vendor), Wi-Fi and sound route logs. No cellular is implemented; do not test calls as a pass/fail item.
+- [ ] On the stock layout (no `los_*` partitions): run `tools/axon7-preflight.sh --rom los24`; `boot`, `system`, `userdata`, `cache` must be present. A vendor partition is optional (firmware source only).
+- [ ] Install by ADB sideload as in the XDA post; the installer verifies every write. First start a few minutes. The installer must refuse a phone that still has the multi-boot layout (it would erase iOS's userdata).
+- [ ] `adb logcat -b all -d`, `adb shell dmesg`; check the screen/GPU (a black screen usually means the installer found no `a530_zap`), Wi-Fi and sound route logs. No cellular is implemented; do not test calls as a pass/fail item.
 
 ### D. Nura (mainland Linux; untested on U)
 
