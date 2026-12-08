@@ -16,6 +16,12 @@ set -euo pipefail
 tree=${AXON7_TREE:-/srv/aosp/lineage-22.2}
 dest=${AXON7_RELEASES:-/srv/aosp/releases}
 out=$tree/out/target/product/axon7
+# Absolute directory of this script, captured BEFORE the cd into $tree below:
+# CI runs "bash lineageos-22.2/ci/build-zip.sh" from the workspace, so $0 is
+# relative and a later dirname "$0" would resolve inside the Android tree
+# (CI 2026-12-08: "cd: lineageos-22.2/ci/../port-22.2/aosp: No such file or
+# directory").
+here=$(cd "$(dirname "$0")" && pwd)
 
 # one build at a time in this tree (manual builds use the same lock)
 # (AXON7_HAVE_LOCK=1 or AXON7_BUILD_LOCK_FD=9: the caller already holds it)
@@ -57,7 +63,7 @@ mkdir -p "$parts"
 # repo sync; here they are already committed in the tree and each application
 # is skipped when its commit is already present, so this is a no-op unless a
 # repo sync moved a project upstream.
-aosp_patch_dir=$(cd "$(dirname "$0")/../port-22.2/aosp" && pwd)
+aosp_patch_dir=$(cd "$here/../port-22.2/aosp" && pwd)
 aosp_patch() {
 	local proj=$1 f=$2
 	# Content-based idempotency: git am commits get a new SHA on every machine,
@@ -141,7 +147,6 @@ esac
 name=$(unzip -p "$parts/vendor.zip" META-INF/com/android/metadata | sed -n "s/^post-timestamp=//p" | xargs -I{} date -u -d @{} +lineage-22.2-%Y%m%d-UNOFFICIAL-axon7.zip)
 mkdir -p "$dest"
 if [ "$layouts" = both ]; then
-	here=$(cd "$(dirname "$0")" && pwd)
 	sec=build/make/target/product/security
 	python3 "$here/combine-zip.py" --vendor-zip "$parts/vendor.zip" --stock-zip "$parts/stock.zip" \
 		--out "$dest/$name" \
