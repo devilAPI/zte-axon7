@@ -144,8 +144,9 @@ protected while the phone runs normally.
 This is developed on an A2017G. The **A2017U (US)** shares the hardware and
 codename but its stock B35 has **no fastboot endpoint at all**; restore it
 with the B15-NEW EDL `aboot`+`fbop` (B29 alone was not enough for the
-reporter) and reflash TWRP. The TWRP/microSD path below needs neither
-fastboot nor a vendor partition: `axon7-firmware` falls back to the stock
+reporter) and reflash TWRP. Both Nura install paths below (the userdata
+partition or the microSD card) need neither fastboot nor a vendor
+partition: `axon7-firmware` falls back to the stock
 `system` firmware if there is no vendor partition. Use an **A2017U**
 modem/firmware base, and note that cellular is **untested** on A2017U. See
 [../docs/variant-a2017u.md](../docs/variant-a2017u.md) and run

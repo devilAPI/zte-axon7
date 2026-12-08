@@ -8,6 +8,9 @@ instead; LineageOS on its own is a TWRP zip ([newest release](https://github.com
 partition layout and does not use this setup (the installer refuses a phone
 that still has the `los_*` partitions). This guide covers LineageOS 22.2 in
 the multi-boot slot and the LOS 24 developer build.
+Nura also has a standard **internal-storage install** ([INSTALL-NURA.md](INSTALL-NURA.md),
+rootfs in `userdata`) — that one is **not compatible with this setup**, where
+`userdata` is iOS's disk; here Nura stays on the microSD card.
 iOS is **alpha**: no downloads; this guide builds iOS and the multi-boot
 LineageOS from source.
 
