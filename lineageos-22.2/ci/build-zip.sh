@@ -52,6 +52,39 @@ layouts=${AXON7_LAYOUTS:-both}
 parts=$dest/parts
 mkdir -p "$parts"
 
+# The patches to the AOSP-side projects (the cuttlefish RIL shim among them)
+# from this checkout. The monthly updater applies the same patches after its
+# repo sync; here they are already committed in the tree and each application
+# is skipped when its commit is already present, so this is a no-op unless a
+# repo sync moved a project upstream.
+aosp_patch_dir=$(cd "$(dirname "$0")/../port-22.2/aosp" && pwd)
+aosp_patch() {
+	local proj=$1 f=$2
+	# Content-based idempotency: git am commits get a new SHA on every machine,
+	# so the patch's own SHA never matches HEAD. The change being already in
+	# the tree is detected by reverse-applying the patch.
+	if git -C "$tree/$proj" apply --check --reverse "$f" >/dev/null 2>&1; then
+		echo "== $proj: $(basename "$f") already applied"
+		return 0
+	fi
+	if ! git -C "$tree/$proj" apply --check "$f"; then
+		echo "ERROR: $(basename "$f") neither applied nor applicable to $proj (a repo sync moved it?)" >&2
+		exit 1
+	fi
+	if ! git -C "$tree/$proj" am --whitespace=nowarn "$f"; then
+		git -C "$tree/$proj" am --abort >/dev/null 2>&1 || true
+		echo "ERROR: git am failed for $proj ($(basename "$f"))" >&2
+		exit 1
+	fi
+	echo "== $proj: applied $(basename "$f") -> $(git -C "$tree/$proj" rev-parse --short HEAD)"
+}
+aosp_patch frameworks/av "$aosp_patch_dir/frameworks_av-0001-img_utils-vendor-available.patch"
+aosp_patch frameworks/base "$aosp_patch_dir/frameworks_base-0001-SystemUI-flashlight-strength-slider-on-long-press.patch"
+aosp_patch frameworks/base "$aosp_patch_dir/frameworks_base-0002-SystemUI-flashlight-strength-set-handlesLongClick-on.patch"
+aosp_patch system/core "$aosp_patch_dir/system_core-0001-libutils-vendor-refbase-stack.patch"
+aosp_patch system/libhidl "$aosp_patch_dir/system_libhidl-0001-old-constructor-maps.patch"
+aosp_patch device/google/cuttlefish "$aosp_patch_dir/device_google_cuttlefish-0001-legacy-RIL_CardStatus_v6.patch"
+
 build_one() {	# $1 = vendor|stock
 	local flavour out=$tree/out/target/product/axon7
 	if [ "$1" = vendor ]; then
@@ -62,6 +95,21 @@ build_one() {	# $1 = vendor|stock
 		# absolute: vendor/lineage's kernel O= prefix logic only copes with the standard out/
 		flavour=novendor; export OUT_DIR=${AXON7_STOCK_OUT_DIR:-/srv/aosp/out-novendor}
 		out=$OUT_DIR/target/product/axon7
+		# This out dir is for the stock layout only. If it holds state from
+		# another layout (or unknown state from before this stamp existed),
+		# the make graph can keep vendor rules that clash with the stock
+		# image: a reused out-novendor tripped the system/vendor->/vendor
+		# symlink guard 20 minutes into the build ("Non-symlink
+		# .../system/vendor detected!", CI 2026-11-27). Wipe it; the shared
+		# ccache keeps that cheap.
+		local stamp=$OUT_DIR/.axon7-layout
+		if [ -d "$OUT_DIR" ] && [ -n "$(ls -A "$OUT_DIR" 2>/dev/null)" ] \
+			&& { [ ! -f "$stamp" ] || [ "$(cat "$stamp" 2>/dev/null)" != "$flavour" ]; }; then
+			echo "== $OUT_DIR holds $([ -f "$stamp" ] && echo "'$(cat "$stamp")'" || echo unstamped) state, wiping it for the $flavour build"
+			rm -rf "$OUT_DIR"
+		fi
+		mkdir -p "$OUT_DIR"
+		echo "$flavour" > "$stamp"
 	fi
 	export AXON7_STANDALONE=$flavour
 	# Files that developer/test builds copied into out/ stay there otherwise.

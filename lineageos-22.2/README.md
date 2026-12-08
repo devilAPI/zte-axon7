@@ -123,7 +123,13 @@ archive of that phone (28 logcat rotations, pstore, TWRP):
   Several crashes per minute, hundreds of `avc` denials and debuggerd dumps
   each: no SIM could ever be served. Fix:
   [`port-22.2/aosp/device_google_cuttlefish-0001-legacy-RIL_CardStatus_v6.patch`](port-22.2/aosp/README.md)
-  (views a v6-sized reply as v1_5, guards the invalid path). Next build needed.
+  (views a v6-sized reply as v1_5, guards the invalid path); verified by
+  [`tests/test-cuttlefish-card-status.cpp`](tests/test-cuttlefish-card-status.cpp),
+  which builds the old and the patched decision logic against the real r32
+  struct definitions: the old code segfaults exactly like the tombstones,
+  the patched code serves the same reply (also under ASan/UBSan, and the
+  genuine v1_5 and NULL paths are unchanged). `ci/build-zip.sh` applies the
+  AOSP patches before building. Next build needed.
 - **Boot loop / reboots:** around the rild storm the phone rebooted
   repeatedly (three boots within seconds of each other; the boot after them
   reports `kernel_panic,bug` for the previous one). Most likely fallout of
@@ -161,7 +167,8 @@ archive of that phone (28 logcat rotations, pstore, TWRP):
 | [BUILD-PLAN-LOS22.md](BUILD-PLAN-LOS22.md) | what porting LineageOS 22.2 (Android 15) takes: a 4.4 kernel port (as gemini / LG msm8996 got), device tree forward-port, blob shims, and a build setup for an 8-thread / 31 GB / 400 GB machine |
 | `build/local_manifests/axon7.xml` | repo local manifest for the build |
 | [port-22.2/](port-22.2/) | the device tree forward-port to 22.2 (patch series `device_zte_axon7/0001`-`0059` plus patches to the Android tree in `aosp/`) |
-| [ci/build-zip.sh](ci/build-zip.sh) | CI build of the release zip: two builds (vendor / stock layout) combined by `ci/combine-zip.py` |
+| [ci/build-zip.sh](ci/build-zip.sh) | CI build of the release zip: applies the AOSP patches, then two builds (vendor / stock layout, each in its own layout-stamped out dir) combined by `ci/combine-zip.py` |
+| [`tests/test-cuttlefish-card-status.cpp`](tests/test-cuttlefish-card-status.cpp) | executable check of the SIM crash fix: old logic segfaults like the phone, patched logic serves the legacy card status (plain, -O0 and ASan/UBSan builds) |
 | [docs/flash-test-20261127-stock-layout.md](docs/flash-test-20261127-stock-layout.md) | flash test of `lineage-22.2-20261127` on ZTE's stock layout (A2017G, TWRP 3.3.1-0) |
 | [ci/monthly-security-update.sh](ci/monthly-security-update.sh) | one script for the monthly upstream security-patch update (below) |
 

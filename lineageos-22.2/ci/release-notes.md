@@ -22,9 +22,11 @@ Run `tools/axon7-preflight.sh --rom los22` in TWRP before flashing; it is read-o
 
 ### Known issues
 
-- **SIM card not detected** (one user report, A2017G). Our phone was only tested without a SIM: the modem and the radio services start, but SIM detection, calls and mobile data are untested. Not for daily use yet if you need the SIM.
-- **Camera app shows a black screen** (one user report; both cameras work on our phone).
-- **Boot loop on the second start** after a working first start (one user report, under investigation).
+- **SIM card not detected** — **fixed in this build** (cause found in a user's log archive: with a SIM inserted, the radio daemon crashed on every SIM status reply, so no SIM was ever served; the crash loop also made the phone unstable). Calls, SMS and mobile data are still untested: please report what works with your SIM.
+- **Boot loop on the second start** (one user report): most likely the same crash loop; retest with this build.
+- **No audio through plugged-in headphones** (one user report; the speaker works). The audio route change hung while the radio daemon crash-looped and the audio server restarted; retest with this build and report if it persists.
+- **Root access does not work**: Magisk Alpha boot-loops, Lygisk and KernelSU refuse the 4.4 kernel. Not fixed; a kernel-side (legacy-driver) integration would be needed.
+- **Camera app shows a black screen** (one user report; both cameras work on our phone and in the newest report).
 - The phone sometimes wakes up or locks by itself.
 
 ### Install (clean)

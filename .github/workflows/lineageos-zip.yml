@@ -52,6 +52,7 @@ jobs:
         with:
           sparse-checkout: |
             lineageos-22.2/ci
+            lineageos-22.2/port-22.2/aosp
             .github/scripts
 
       - name: Build (standalone TWRP zip)

@@ -223,14 +223,14 @@ done
 
 aosp_patch() {
   local proj=$1 f=$2
-  local sha
-  sha=$(first_commit "$f")
-  if git -C "$TREE/$proj" merge-base --is-ancestor "$sha" HEAD 2>/dev/null; then
-    echo "== $proj: $(basename "$f") already present"
+  # Content-based idempotency (git am commits get a new SHA on every machine):
+  # the change being already in the tree is detected by reverse-applying.
+  if git -C "$TREE/$proj" apply --check --reverse "$f" >/dev/null 2>&1; then
+    echo "== $proj: $(basename "$f") already applied"
     return 0
   fi
   if ! git -C "$TREE/$proj" apply --check "$f"; then
-    echo "ERROR: $(basename "$f") no longer applies to $proj after repo sync" >&2
+    echo "ERROR: $(basename "$f") neither applied nor applicable to $proj after repo sync" >&2
     return 1
   fi
   # A stale root-owned fanout directory in .git/objects (seen on 2026-11-26)
