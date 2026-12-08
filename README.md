@@ -11,7 +11,7 @@ path (see the note at the end of the iOS section).
 | --- | --- | --- | --- |
 | [LineageOS 22.2](lineageos-22.2/) | Android 15, 4.4 kernel, ZTE drivers | unofficial release, **recommended** | TWRP zip, internal storage |
 | [LineageOS 24](lineageos-24-mainline/) | Android 17, mainline Linux 7.3.1, open GPU drivers | alpha | TWRP zip, internal storage |
-| [Nura](postmarketos/) | postmarketOS-based Linux, mainline 7.3.1 | beta | microSD card + boot image |
+| [Nura](postmarketos/) | postmarketOS-based Linux, mainline 7.3.1 | beta | internal storage (userdata) or microSD card |
 | [iOS 16](#experimental-ios-16) | iOS 16.7.16, XNU port (experimental) | alpha | build from source, no download |
 
 For a phone to use, LineageOS 22.2 is the most complete build: it runs ZTE's
@@ -90,11 +90,14 @@ for a daily phone.
 ## Nura (Linux, postmarketOS-based)
 
 Nura is the postmarketOS port's name for users; packages and device names
-stay `zte-axon7`. It boots from the microSD card, so internal storage and
-any Android on it stay untouched (only the `boot` partition is replaced; a
-TWRP backup of it restores Android). At the first start Nura copies the
-firmware for modem, Wi-Fi and GPU from the phone's own partitions, read-only,
-and restarts once.
+stay `zte-axon7`. It installs **like a ROM on the internal storage**: the
+root filesystem goes into the `userdata` partition, the kernel into the
+`boot` partition — one system on the phone, no microSD card needed. The same
+image can also go on a microSD card, which leaves Android and internal
+storage untouched (only `boot` is replaced). In both cases the initramfs
+finds the root filesystem by label and grows it to the card or partition at
+the first start, and Nura copies the firmware for modem, Wi-Fi and GPU from
+the phone's own partitions, read-only, and restarts once.
 
 Works: display, touch, on-screen keyboard (buffyboard), Wi-Fi (including
 roaming and a late-PCIe-rescan fix), Bluetooth, SSH over USB and Wi-Fi,
@@ -106,8 +109,8 @@ autofocus/OIS, fingerprint, 3 A charging (the second charger chip's driver is
 off by default), a graphical desktop (text console for now).
 
 - Download: [newest release](https://github.com/devilAPI/zte-axon7/releases/tag/nura-latest)
-  (`nura-axon7-DATE-sdcard.img.xz` for the card, `nura-axon7-DATE-boot.img`
-  for the `boot` partition, `SHA256SUMS-DATE`)
+  (`nura-axon7-DATE-rootfs.img.xz` for the userdata partition or the card,
+  `nura-axon7-DATE-boot.img` for the `boot` partition, `SHA256SUMS-DATE`)
 - Install guide: [INSTALL-NURA.md](INSTALL-NURA.md) (also covers building it
   yourself)
 - Port details: [postmarketos/README.md](postmarketos/README.md)
@@ -129,7 +132,9 @@ off by default), a graphical desktop (text console for now).
 - Run [`tools/axon7-preflight.sh`](tools/axon7-preflight.sh) in TWRP first
   (`--rom los22`, `los24` or `nura`). It is read-only and reports the
   bootloader, TrustZone version, partition layout and the known blockers.
-- The LineageOS 22.2 and 24 installs erase internal storage. Nura does not.
+- The LineageOS 22.2 and 24 installs erase internal storage. So does Nura's
+  internal install (userdata becomes Nura's disk); Nura's microSD install does
+  not.
 
 Buttons: TWRP is Power + Volume Up from off; a forced restart is Power +
 Volume Up held about 10 s; EDL (full-restore) mode is Volume Up + Volume
@@ -142,9 +147,10 @@ TWRP right away; on a booted but broken system, enable USB debugging and
 save `adb logcat -b all -d` and `adb shell dmesg` before rebooting; report
 logs with the TWRP version, the build date and the ROM it was flashed over.
 
-Nura can coexist with LineageOS: it lives on the microSD card and only
-replaces the `boot` partition, so installing LineageOS first and Nura after
-gives both (the Nura guide has the way back to Android).
+Nura's microSD install can coexist with LineageOS: it lives on the microSD
+card and only replaces the `boot` partition, so installing LineageOS first
+and Nura after gives both (the Nura guide has the way back to Android). The
+internal install instead replaces Android, like a ROM.
 
 ## A2017U (US) owners
 

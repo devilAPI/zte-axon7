@@ -8,7 +8,7 @@ To update the thread: copy everything between the two marker lines into the
 XDA editor (switch the editor to BBCode mode with the `[ ]` button first),
 replacing the old text, then save.
 
-Last update: 2026-11-27 (TWRP 3.7.0_9-0 restart report checked on our second phone: the official 3.7.0_9-0, 3.6.2_9-0 and 3.3.1-0 images flashed to recovery each booted and stayed up for 10 minutes without a restart, so the report is unconfirmed; 3.3.1-0 remains the safe flashed baseline. See docs/twrp-ailsa_ii-3.7.0-restart.md). Before: 2026-11-26 (r32: packages synced with the LOS 24 #1 kernel base (0063 accelerometer scale, measured 9.84 m/s² flat on LOS build 58); Wi-Fi now reloads ath10k_pci after a late PCIe rescan, and the board data comes from the phone's modem partition as before). Before: 2026-11-22 (r31: accelerometer scale corrected and measured at rest: 9.85 m/s² instead of 10.63). Before: 2026-11-22 (r31: audio restarts no longer leave the sound off). Before: 2026-11-21 (A2017U/US notes; images unchanged). Before: 2026-11-20 (r30: Bluetooth start fixed in the kernel). Before: 2026-11-19 (r29: Bluetooth comes up on every start). Before: 2026-11-19 (r28: suspend works, SMB1351 second charger chip driver (off by default until tested), CPU idle states). Before: 2026-11-19 (r27: kernel 0049-0053 from LineageOS 24: display scaling (QSEED2), GPU memory bandwidth, three crash fixes; GPU acceleration listed under Works). Before: 2026-11-16 (cameras and sensors moved to Works on the owner's call: for Linux the hardware working counts, no app needed; r26 published as nura-20261116 / nura-latest: GPU buffer and vsync fixes, GPU firmware on the stock layout)
+Last update: 2026-12-08 (Nura now also installs on the phone's **internal storage** (the `userdata` partition), like a ROM: one system on the NAND, no microSD card needed. The download is the same rootfs image for both destinations, renamed `nura-axon7-DATE-rootfs.img.xz`; the microSD install stays available and keeps Android untouched. The initramfs finds the root by label and grows the filesystem to the card or the partition at the first start, as before on the card. New images with the renamed file are built by the workflow; the internal install path is not yet flashed on a phone here). Before: 2026-11-27 (TWRP 3.7.0_9-0 restart report checked on our second phone: the official 3.7.0_9-0, 3.6.2_9-0 and 3.3.1-0 images flashed to recovery each booted and stayed up for 10 minutes without a restart, so the report is unconfirmed; 3.3.1-0 remains the safe flashed baseline. See docs/twrp-ailsa_ii-3.7.0-restart.md). Before: 2026-11-26 (r32: packages synced with the LOS 24 #1 kernel base (0063 accelerometer scale, measured 9.84 m/s² flat on LOS build 58); Wi-Fi now reloads ath10k_pci after a late PCIe rescan, and the board data comes from the phone's modem partition as before). Before: 2026-11-22 (r31: accelerometer scale corrected and measured at rest: 9.85 m/s² instead of 10.63). Before: 2026-11-22 (r31: audio restarts no longer leave the sound off). Before: 2026-11-21 (A2017U/US notes; images unchanged). Before: 2026-11-20 (r30: Bluetooth start fixed in the kernel). Before: 2026-11-19 (r29: Bluetooth comes up on every start). Before: 2026-11-19 (r28: suspend works, SMB1351 second charger chip driver (off by default until tested), CPU idle states). Before: 2026-11-19 (r27: kernel 0049-0053 from LineageOS 24: display scaling (QSEED2), GPU memory bandwidth, three crash fixes; GPU acceleration listed under Works). Before: 2026-11-16 (cameras and sensors moved to Works on the owner's call: for Linux the hardware working counts, no app needed; r26 published as nura-20261116 / nura-latest: GPU buffer and vsync fixes, GPU firmware on the stock layout)
 
 First image release published 2026-11-09 (nura-20261109), tested on the
 phone from a freshly written card: first start with the firmware copy, the
@@ -19,12 +19,12 @@ publish it after testing and the `nura-latest` link in this post follows.
 <!-- XDA-POST-BEGIN -->
 ```bbcode
 [CENTER][SIZE=6][B][BETA] Nura: Linux for the ZTE Axon 7 (A2017G)[/B][/SIZE]
-[I]Mainline Linux 7.3, built on Nura (formerly postmarketOS). Runs from the microSD card.[/I][/CENTER]
+[I]Mainline Linux 7.3, built on Nura (formerly postmarketOS). Installs on the internal storage or the microSD card.[/I][/CENTER]
 
 [B]Kernel source (GPLv2):[/B] [URL='https://github.com/devilAPI/linux/tree/zte-axon7']github.com/devilAPI/linux/tree/zte-axon7[/URL] (Linux 7.3.1 + the Nura patch series; one tag per release, e.g. nura-20261116)
 
 [SIZE=5][B]What is Nura?[/B][/SIZE]
-Nura is a Linux system for the ZTE Axon 7, built on [URL='https://nura.eco']Nura[/URL] (the distribution formerly called postmarketOS) with a current mainline kernel (Linux 7.3.1) instead of the old Android kernel. It lives on the microSD card; your internal storage is not touched.
+Nura is a Linux system for the ZTE Axon 7, built on [URL='https://nura.eco']Nura[/URL] (the distribution formerly called postmarketOS) with a current mainline kernel (Linux 7.3.1) instead of the old Android kernel. It installs in one of two ways with the same download: on the [B]internal storage[/B] (the [I]userdata[/I] partition, like a ROM: one system on the phone, Android and its data are erased, no microSD card needed) or on the [B]microSD card[/B] (Android untouched, only the boot partition is replaced).
 Phase: [B]beta[/B]. What works, works reliably so far; a lot is still missing (see below).
 
 [SIZE=5][B]Status (2026-11-26)[/B][/SIZE]
@@ -71,22 +71,36 @@ Phase: [B]beta[/B]. What works, works reliably so far; a lot is still missing (s
 [SIZE=5][B]Installation[/B][/SIZE]
 [LIST]
 [*]Developed and tested on the [B]A2017G[/B] (4 GB / 64 GB). [B]A2017U[/B] (US) and [B]A2017[/B] (China) share the hardware/codename but are untested here; on stock A2017U B35 there is no fastboot, so unlock it first via the EDL B15-NEW aboot+fbop route (B29 alone was not enough) and flash TWRP again. Use an A2017U modem/firmware base, never an A2017G one.
-[*]Your [B]microSD card is erased[/B]; the [B]boot partition is replaced[/B] (restore your TWRP Boot backup to go back to Android). Internal storage stays as it is.
-[*]You need: unlocked bootloader, TWRP 3.3.0 or newer, a microSD card (8 GB+), a computer with an image writer (balenaEtcher). Note: a user reported TWRP 3.7.0_9-0 restarting by itself on the Axon 7. We could not reproduce it on our second phone (2026-11-27): the official 3.7.0_9-0, 3.6.2_9-0 and 3.3.1-0 images flashed to the recovery partition each booted and stayed up for 10 minutes. 3.3.1-0 stays the safe flashed baseline; if 3.7.0_9-0 restarts on your phone, flash 3.3.1-0 or 3.6.2_9-0, or use [I]fastboot boot[/I]. See docs/twrp-ailsa_ii-3.7.0-restart.md.
+[*]Internal install: [B]Android and all its data are erased[/B] (userdata becomes Nura's disk; back up Data and System too if you want them back). microSD install: [B]the card is erased[/B]. In both cases the [B]boot partition is replaced[/B] (restore your TWRP Boot backup to go back to Android; on the internal install also Data/System).
+[*]You need: unlocked bootloader, TWRP 3.3.0 or newer, a computer. For the microSD install also a card (8 GB+) and an image writer (balenaEtcher). Note: a user reported TWRP 3.7.0_9-0 restarting by itself on the Axon 7. We could not reproduce it on our second phone (2026-11-27): the official 3.7.0_9-0, 3.6.2_9-0 and 3.3.1-0 images flashed to the recovery partition each booted and stayed up for 10 minutes. 3.3.1-0 stays the safe flashed baseline; if 3.7.0_9-0 restarts on your phone, flash 3.3.1-0 or 3.6.2_9-0, or use [I]fastboot boot[/I]. See docs/twrp-ailsa_ii-3.7.0-restart.md.
 [/LIST]
-[B]Download:[/B] [URL='https://github.com/devilAPI/zte-axon7/releases/tag/nura-latest']newest release[/URL]: [I]nura-axon7-DATE-sdcard.img.xz[/I] (microSD card) and [I]nura-axon7-DATE-boot.img[/I] (kernel).
+[B]Download:[/B] [URL='https://github.com/devilAPI/zte-axon7/releases/tag/nura-latest']newest release[/URL]: [I]nura-axon7-DATE-rootfs.img.xz[/I] (one image: userdata partition or microSD card) and [I]nura-axon7-DATE-boot.img[/I] (kernel).
 Nura contains no Qualcomm/ZTE firmware: at the first start it copies the firmware from your phone's own partitions and restarts once.
 
-[B]Short version:[/B]
+[B]Short version, internal install (default):[/B]
+[LIST=1]
+[*]TWRP: back up [B]Boot[/B] (plus [B]Data[/B], [B]System[/B] if you want Android back without reflashing a ROM).
+[*]Computer: unpack the rootfs image ([I]xz -d nura-axon7-DATE-rootfs.img.xz[/I]; Windows: 7-Zip).
+[*]TWRP: Wipe → [B]Format Data[/B] (this is the erase).
+[*]TWRP: Install → Install Image → the [I]rootfs.img[/I] → partition [B]Data[/B] → swipe.
+[*]TWRP: Install → Install Image → the [I]boot.img[/I] → [B]Boot[/B] → Reboot.
+[*]Log in as [B]user[/B] / [B]nura[/B] and change the password with [I]passwd[/I].
+[/LIST]
+[B]Short version, microSD card (Android untouched):[/B]
 [LIST=1]
 [*]TWRP: back up [B]Boot[/B].
-[*]Computer: write the sdcard image to the microSD card with balenaEtcher, put the card into the phone.
+[*]Computer: write the rootfs image to the microSD card with balenaEtcher, put the card into the phone.
 [*]TWRP: Install → Install Image → the boot.img → [B]Boot[/B] → Reboot.
 [*]Log in as [B]user[/B] / [B]nura[/B] and change the password with [I]passwd[/I].
 [/LIST]
 Full guide with Wi-Fi setup, updates and the way back to Android: [URL='https://github.com/devilAPI/zte-axon7/blob/main/INSTALL-NURA.md']INSTALL-NURA.md[/URL]
 
 [SIZE=5][B]Changelog[/B][/SIZE]
+[SPOILER="2026-12-08"]
+[LIST]
+[*][B]Internal storage install[/B]: the rootfs image can now be written into the phone's [I]userdata[/I] partition, like a ROM (one system on the NAND, no microSD card needed; Android and its data are erased). The download is the same raw image for both destinations, renamed [I]nura-axon7-DATE-rootfs.img.xz[/I] (the previous [I]sdcard.img.xz[/I]); on the card nothing changes. The initramfs finds the root filesystem by its [I]pmOS_root[/I] label and grows it to the card or the partition at the first start, as it already did on the card ([I]pmos.force-partition-resize[/I], device-zte-axon7 r28 comment/deviceinfo). Install steps in the guide: TWRP Format Data, Install Image → [B]Data[/B], Install Image → [B]Boot[/B]. The internal path is not yet flashed on a phone here; the microSD path is the tested one.
+[/LIST]
+[/SPOILER]
 [SPOILER="2026-11-27"]
 [LIST]
 [*][B]TWRP 3.7.0_9-0 restart report checked[/B]: on our second phone (stock layout) the official 3.7.0_9-0, 3.6.2_9-0 and 3.3.1-0 images flashed to the recovery partition each booted and stayed up for 10 minutes without a restart (end uptimes 611-627 s); 3.7.0_9-0 was also left for another 10 minutes in its main menu (active page for the 10-minute run, behind the screen-timeout lock). The bootloader log in [I]pstore[/I] shows the ramdisk size of the image just flashed, so each start really came from the recovery partition. There was no panic and no watchdog bite; the previous boot's console ends with our own `reboot: Restarting system with command 'recovery'`. The reported "only starts via [I]fastboot boot[/I]" did not reproduce either: the recovery partition already held the official 3.7.0_9-0 image, and flashing it again booted normally. The restart is therefore unconfirmed (it may depend on the unit or on interaction); 3.3.1-0 remains the safe flashed baseline and was left on the second phone at its main menu. Details: docs/twrp-ailsa_ii-3.7.0-restart.md.
@@ -108,7 +122,7 @@ Full guide with Wi-Fi setup, updates and the way back to Android: [URL='https://
 [/SPOILER]
 [SPOILER="2026-11-21"]
 [LIST]
-[*][B]A2017U (US) notes[/B]: same hardware and codename, but no fastboot on stock B35 (EDL B15-NEW aboot+fbop restores it; reflash TWRP afterwards) and a model-specific modem. Nura does not need fastboot or a vendor partition: the sdcard image and boot.img go through TWRP, and the first start copies firmware read-only from [I]modem[/I] and from [I]vendor[/I] or, without a vendor partition, from [I]system[/I]. Calls/SMS/data are [B]untested[/B] on A2017U. Nothing changed in the images.
+[*][B]A2017U (US) notes[/B]: same hardware and codename, but no fastboot on stock B35 (EDL B15-NEW aboot+fbop restores it; reflash TWRP afterwards) and a model-specific modem. Nura does not need fastboot or a vendor partition: the rootfs image and boot.img go through TWRP (userdata partition or microSD card), and the first start copies firmware read-only from [I]modem[/I] and from [I]vendor[/I] or, without a vendor partition, from [I]system[/I]. Calls/SMS/data are [B]untested[/B] on A2017U. Nothing changed in the images.
 [/LIST]
 [/SPOILER]
 [SPOILER="2026-11-20, r30"]

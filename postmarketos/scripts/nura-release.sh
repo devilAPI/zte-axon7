@@ -1,12 +1,19 @@
 #!/bin/bash
-# Build a Nura release for the ZTE Axon 7: a raw microSD image and boot.img,
+# Build a Nura release for the ZTE Axon 7: one rootfs image and boot.img,
 # without any Qualcomm/ZTE firmware (the phone copies its own at the first
 # boot, axon7-firmware). Login: user / $NURA_PASSWORD (the published default
 # password; the GitHub workflow takes it from the repository variable
 # NURA_DEFAULT_PASSWORD).
 #
+# The rootfs image is one raw ext4 image (label pmOS_root) for both install
+# destinations: written to the whole microSD card (Android untouched), or
+# written into the userdata partition (the standard internal install,
+# replaces Android and its data). The initramfs finds it by label and grows
+# the filesystem to the card or the partition at the first start
+# (pmos.force-partition-resize).
+#
 # Needs sudo (pmbootstrap), asks for the password once.
-# Output: out/release/nura-axon7-DATE-sdcard.img.xz, nura-axon7-DATE-boot.img,
+# Output: out/release/nura-axon7-DATE-rootfs.img.xz, nura-axon7-DATE-boot.img,
 #         SHA256SUMS
 #
 # Usage: NURA_PASSWORD=... scripts/nura-release.sh
@@ -47,14 +54,15 @@ pmb export
 exp=/tmp/postmarketOS-export
 img=$(readlink -f "$exp/zte-axon7.img")
 boot=$(readlink -f "$exp/boot.img")
-# sparse -> raw, so balenaEtcher/dd can write it to the card
+# sparse -> raw, so balenaEtcher/dd can write it to the card, and TWRP's
+# Install Image can write it to the userdata partition
 if [ "$(head -c 4 "$img" | od -An -tx1 | tr -d ' ')" = 3aff26ed ]; then
-	simg2img "$img" "$rel/nura-axon7-$date-sdcard.img"
+	simg2img "$img" "$rel/nura-axon7-$date-rootfs.img"
 else
-	cp "$img" "$rel/nura-axon7-$date-sdcard.img"
+	cp "$img" "$rel/nura-axon7-$date-rootfs.img"
 fi
-xz -T0 -9 -f "$rel/nura-axon7-$date-sdcard.img"
+xz -T0 -9 -f "$rel/nura-axon7-$date-rootfs.img"
 cp "$boot" "$rel/nura-axon7-$date-boot.img"
-(cd "$rel" && sha256sum "nura-axon7-$date-sdcard.img.xz" "nura-axon7-$date-boot.img" > SHA256SUMS-$date)
+(cd "$rel" && sha256sum "nura-axon7-$date-rootfs.img.xz" "nura-axon7-$date-boot.img" > SHA256SUMS-$date)
 ls -la "$rel"
 echo "done: $rel"

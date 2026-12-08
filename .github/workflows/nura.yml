@@ -1,7 +1,8 @@
 # Nura (postmarketOS) images for the ZTE Axon 7, built on GitHub's runners
-# with pmbootstrap (postmarketos/scripts/nura-release.sh): a raw microSD image
-# and boot.img, without any Qualcomm/ZTE firmware (the phone copies its own at
-# the first start).
+# with pmbootstrap (postmarketos/scripts/nura-release.sh): one raw rootfs
+# image and boot.img, without any Qualcomm/ZTE firmware (the phone copies its
+# own at the first start). The rootfs image goes to the microSD card (whole
+# card) or into the userdata partition (internal install).
 #
 # Runs on every push to main that touches postmarketos/ (packages, scripts) or
 # this workflow, and by hand. A newer push cancels a running build.
@@ -214,4 +215,4 @@ jobs:
           sed "s|@NURA_PASSWORD@|$NURA_PASSWORD|" "$GITHUB_WORKSPACE/postmarketos/release-notes.md" > "$RUNNER_TEMP/notes.md"
           bash "$GITHUB_WORKSPACE/.github/scripts/draft-release.sh" nura "$date" \
             "$RUNNER_TEMP/notes.md" \
-            nura-axon7-$date-sdcard.img.xz nura-axon7-$date-boot.img SHA256SUMS-$date
+            nura-axon7-$date-rootfs.img.xz nura-axon7-$date-boot.img SHA256SUMS-$date

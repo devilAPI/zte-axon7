@@ -24,8 +24,15 @@ the hands-and-eyes part.
 Nura r32 section below). The workers cannot type your password. Afterwards
 Claude boot-tests Nura r32 on the main phone (Wi-Fi rescan, accelerometer).
 
-### B. Second phone, plug it in: three install tests
+### B. Second phone, plug it in: four install tests
 Claude installs, you look at the screen. Battery above 50 %.
+- [ ] **Nura on the internal storage** (the new standard install, r28
+  images): rootfs image into `userdata` (TWRP Format Data, Install Image →
+  Data), boot.img → Boot, no microSD card. Expect: first start resizes the
+  root filesystem to the partition and copies the firmware, one restart,
+  login prompt; `df -h /` shows the full partition, Wi-Fi works. Back to
+  Android: restore the Boot/Data/System backup. Until this passes, the
+  microSD install stays the tested path in the docs.
 - [ ] **LineageOS 22.2 on the stock layout** (no vendor partition; branch
   `agent/stock22`), once its server build is done. Expect: installer says
   "stock layout", setup wizard appears, display/touch/Wi-Fi fine.
@@ -201,7 +208,7 @@ the shrunken partition.
 
 ### D. Nura (mainland Linux; untested on U)
 
-- [ ] Write the sdcard image, flash `boot.img` in TWRP, first start. `journalctl -u axon7-firmware` and `sudo dmesg > dmesg.txt`; report whether the modem/DSP/GPU/Wi-Fi firmware was found (with or without a vendor partition).
+- [ ] Write the rootfs image (microSD card or `userdata`: INSTALL-NURA.md), flash `boot.img` in TWRP, first start. `journalctl -u axon7-firmware` and `sudo dmesg > dmesg.txt`; report whether the modem/DSP/GPU/Wi-Fi firmware was found (with or without a vendor partition). On the internal install also check `df -h /`: the root filesystem must fill the userdata partition.
 - [ ] `cat /sys/class/power_supply/qcom-battery/capacity` before/after; no long run below 30 %.
 - [ ] Cellular: `sudo qmicli -d qrtr://0 --uim-get-card-status` (redact ICCID/IMSI) and `sudo mmcli -L`/`-m 0`; say whether the modem is online and whether a SIM is seen. Calls/SMS/data remain **untested** until someone actually places a call / sends an SMS / transfers data.
 - [ ] Wi-Fi and GPU: connect to a network (do not post the SSID/password), `glxinfo -B` or a GLES test; report the renderer (freedreno) and any firmware error.

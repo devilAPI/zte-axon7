@@ -11,9 +11,12 @@ torch, flip cover sensor (see *Hardware added 2026-11-09*).
 
 Device `zte-axon7`, mainline **Linux 7.3.1** (the newest stable release;
 postmarketOS's own msm8996 kernel is at 6.19.5, and everything the Axon 7
-needs for a first boot is already upstream). Rootfs on the **microSD card**,
-kernel in the `boot` partition, so internal storage (and any other OS on
-`userdata`) stays untouched.
+needs for a first boot is already upstream). The rootfs image is one raw
+ext4 image (label `pmOS_root`) for both install destinations: the whole
+**microSD card** (Android untouched) or the **`userdata` partition** (the
+standard internal install, replaces Android); the initramfs finds it by
+label and grows the filesystem to the card or the partition at the first
+boot (`pmos.force-partition-resize`), kernel in the `boot` partition.
 
 ## What's here
 
@@ -162,10 +165,17 @@ From TWRP:
 ```sh
 # rootfs -> microSD (erases the card)
 adb exec-in "dd of=/dev/block/mmcblk0 bs=4M" < /tmp/postmarketOS-export/zte-axon7.img
+# or: rootfs -> userdata partition, the standard internal install
+# (erases Android and its data; Format Data in TWRP first so it is not mounted)
+adb exec-in "dd of=/dev/block/bootdevice/by-name/userdata bs=4M" < /tmp/postmarketOS-export/zte-axon7.img
 # kernel + initramfs -> boot partition (keep a backup of the old boot.img)
 adb push /tmp/postmarketOS-export/boot.img /tmp/ && adb shell dd if=/tmp/boot.img of=/dev/block/bootdevice/by-name/boot
 adb reboot
 ```
+
+Both destinations take the same image: the initramfs finds the root
+filesystem by its `pmOS_root` label and `pmos.force-partition-resize` grows
+it to the card or the partition at the first start.
 
 Logs after a crash: boot TWRP and read `/sys/fs/pstore/*` (see `../docs/hardware.md`).
 

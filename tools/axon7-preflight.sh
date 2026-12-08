@@ -257,9 +257,9 @@ if [ "$rom" = los24 ]; then
 elif [ "$rom" = nura ]; then
 	say "Nura"
 	if [ -b "$root/dev/block/mmcblk0" ] || [ -b "$root/dev/block/mmcblk0p1" ]; then
-		ok "microSD card (mmcblk0) present"
+		say "        microSD card (mmcblk0) present: the microSD install can use it"
 	else
-		warn "no microSD card seen (Nura's root filesystem lives on it)"
+		say "        no microSD card seen: the internal install (userdata) works without one"
 	fi
 	say ""
 fi
