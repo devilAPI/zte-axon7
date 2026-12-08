@@ -165,8 +165,12 @@ GPU. Then publish the draft release.
 ### 5.2 SIM-dependent work (blocks radio, data, camera issues from the 22.2 user report)
 
 Needs a SIM card in the phone (see `to-test.md`): UIM card status, then SMS
-(WMS), data (IPA/rmnet settings), calls (q6voice). The 22.2 release has a
-user report of "SIM not detected" that the same tests would explain.
+(WMS), data (IPA/rmnet settings), calls (q6voice). The 22.2 release had a
+"SIM not detected" user report; 2026-12-08 the log archive explained it —
+rild crash-looped on every GET_SIM_STATUS reply with a SIM present (legacy
+RIL_CardStatus_v6 rejected by the cuttlefish shim, then a NULL deref) — the
+fix is `lineageos-22.2/port-22.2/aosp/device_google_cuttlefish-0001-legacy-RIL_CardStatus_v6.patch`
+(in the tree, needs the next 22.2 build; the same tests then verify it).
 
 ### 5.3 Other LineageOS 24 items
 

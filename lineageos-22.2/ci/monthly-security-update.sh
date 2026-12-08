@@ -252,6 +252,7 @@ aosp_patch frameworks/base "$PATCHES/port-22.2/aosp/frameworks_base-0001-SystemU
 aosp_patch frameworks/base "$PATCHES/port-22.2/aosp/frameworks_base-0002-SystemUI-flashlight-strength-set-handlesLongClick-on.patch"
 aosp_patch system/core "$PATCHES/port-22.2/aosp/system_core-0001-libutils-vendor-refbase-stack.patch"
 aosp_patch system/libhidl "$PATCHES/port-22.2/aosp/system_libhidl-0001-old-constructor-maps.patch"
+aosp_patch device/google/cuttlefish "$PATCHES/port-22.2/aosp/device_google_cuttlefish-0001-legacy-RIL_CardStatus_v6.patch"
 
 # Re-check every patch file against the tree that is about to be built:
 # device/kernel commits are back at the saved SHA; AOSP commits are re-applied.

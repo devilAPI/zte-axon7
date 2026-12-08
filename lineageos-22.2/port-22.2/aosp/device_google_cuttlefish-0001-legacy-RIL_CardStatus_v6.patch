@@ -1,0 +1,78 @@
+From 0b3a65e84c14f4fe0da7ac43e1fb522c06176867 Mon Sep 17 00:00:00 2001
+From: axon7-build <axon7-build@localhost>
+Date: Tue, 8 Dec 2026 13:33:20 +0100
+Subject: [PATCH] radio_1_6: serve a legacy RIL_CardStatus_v6, do not convert
+ invalid card status
+
+getIccCardStatusResponse rejects every response whose size is not
+sizeof(RIL_CardStatus_v1_5): with a NULL response or one of a different
+size it logs "Invalid response" but keeps p_cur, and the response
+conversion below still dereferences p_cur and the NULL rilAppStatus as
+soon as num_applications is not 0 - a NULL dereference the moment a SIM
+is present.
+
+Old vendor RILs answer RIL_REQUEST_GET_SIM_STATUS with a
+RIL_CardStatus_v6 (Android 8 era): the same applications array as v1_5,
+without atr/iccid/eid and the extended perso_substate. View a v6-sized
+response as v1_5 instead of failing the size check, so the card status
+is served and nothing is read from a response that failed validation.
+
+On the ZTE Axon 7 (2017 Qualcomm blobs on libril-modem-lib via rild
+"rild_axon7") this crash-looped rild several times a minute with a SIM
+inserted, so no SIM was ever served and the phone was unstable.
+
+Co-Authored-By: GLM-5.3 <noreply@z.ai>
+Change-Id: I3a1f7c42d9b5e086a41c7d3f92b6e5a8d0c1b7f4
+---
+ .../hals/ril/reference-libril/ril_service.cpp | 23 ++++++++++++++++++-
+ 1 file changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/guest/hals/ril/reference-libril/ril_service.cpp b/guest/hals/ril/reference-libril/ril_service.cpp
+index 5deb88c..5a49cdc 100644
+--- a/guest/hals/ril/reference-libril/ril_service.cpp
++++ b/guest/hals/ril/reference-libril/ril_service.cpp
+@@ -4930,12 +4930,29 @@ int radio_1_6::getIccCardStatusResponse(int slotId,
+         CardStatus cardStatus = {CardState::ABSENT, PinState::UNKNOWN, -1, -1, -1, {}};
+         RIL_AppStatus *rilAppStatus = NULL;
+         RIL_CardStatus_v1_5 *p_cur = ((RIL_CardStatus_v1_5 *) response);
+-        if (response == NULL || responseLen != sizeof(RIL_CardStatus_v1_5)
++        // axon7: the vendor RIL of the ZTE Axon 7 (2017 blobs) answers
++        // RIL_REQUEST_GET_SIM_STATUS with a RIL_CardStatus_v6: the same
++        // applications array as this v1_5, without atr/iccid/eid and the
++        // extended perso_substate. View it as v1_5 instead of failing the
++        // size check below (the conversion below reads the applications
++        // through p_cur->base.base.base, and iccid/atr/eid stay NULL).
++        RIL_CardStatus_v1_5 legacyCardStatus = {};
++        if (p_cur != NULL && responseLen == sizeof(RIL_CardStatus_v6)) {
++            legacyCardStatus.base.base.base = *(RIL_CardStatus_v6 *) response;
++            p_cur = &legacyCardStatus;
++        }
++        if (p_cur == NULL
++                || (p_cur == (RIL_CardStatus_v1_5 *) response
++                    && responseLen != sizeof(RIL_CardStatus_v1_5))
+                 || p_cur->base.base.base.gsm_umts_subscription_app_index >= p_cur->base.base.base.num_applications
+                 || p_cur->base.base.base.cdma_subscription_app_index >= p_cur->base.base.base.num_applications
+                 || p_cur->base.base.base.ims_subscription_app_index >= p_cur->base.base.base.num_applications) {
+             RLOGE("getIccCardStatusResponse: Invalid response");
+             if (e == RIL_E_SUCCESS) responseInfo.error = RadioError::INVALID_RESPONSE;
++            // axon7: the response-conversion below must not read from an
++            // invalid (short or NULL) response: rilAppStatus stays NULL and
++            // used to be dereferenced when num_applications was not 0.
++            p_cur = NULL;
+         } else {
+             cardStatus.cardState = (CardState) p_cur->base.base.base.card_state;
+             cardStatus.universalPinState = (PinState) p_cur->base.base.base.universal_pin_state;
+@@ -5019,6 +5036,10 @@ int radio_1_6::getIccCardStatusResponse(int slotId,
+             radioService[slotId]->checkReturnStatus(retStatus);
+             // TODO: add 1.1 if needed.
+         } else {
++            if (radioService[slotId]->mRadioResponse == NULL) {
++                RLOGE("getIccCardStatusResponse: radioService[%d]->mRadioResponse == NULL", slotId);
++                return 0;
++            }
+             Return<void> retStatus = radioService[slotId]->mRadioResponse->
+                     getIccCardStatusResponse(responseInfo, cardStatus);
+             radioService[slotId]->checkReturnStatus(retStatus);
+-- 
+2.56.1
+

@@ -7,9 +7,15 @@ Kernel: [`kernel-4.4/`](kernel-4.4) is a submodule of
 `git submodule update --init lineageos-22.2/kernel-4.4`.
 
 Status (2026-12-08): **released as unofficial LineageOS 22.2** on two partition
-layouts (`lineage-22.2-20261127`, below). Open on the release zip: one user report of
-**no SIM detected, a black camera preview on first start and a boot loop on the second
-start** (see the user-report section); cellular, calls and mobile data are untested here.
+layouts (`lineage-22.2-20261127`, below). Two user reports on the release zip:
+no SIM detected, a black camera preview on first start and a boot loop on the
+second start (2026-11-14); and a 2026-11-29 report **with logs** (both cameras
+working, SIM not detected, boot loop with the SIM inserted, occasional reboots,
+no headphone audio, no root). The logs explain the SIM failure and the
+instability — a `rild` NULL dereference on every `GET_SIM_STATUS` with a SIM
+present — and the fix is in the tree
+([`port-22.2/aosp/device_google_cuttlefish-0001-legacy-RIL_CardStatus_v6.patch`](port-22.2/aosp/README.md),
+not in a released zip yet). Cellular, calls and mobile data are untested here.
 LineageOS 24 (Android 17, mainline kernel) is a separate alpha port
 ([../lineageos-24-mainline](../lineageos-24-mainline)).
 
@@ -89,8 +95,65 @@ To check on the next build (needs the build server):
   (and `cache` with `cache_block_device`).
 - SIM: with a SIM in slot 1, `adb logcat -b radio` for `GET_SIM_STATUS` /
   `getIccCardStatus` replies from `rild_axon7`, and `dumpsys telephony.registry`.
+  Answered by the 2026-11-29 logs: rild crashed on every reply (below).
 - Second start: with a SIM inserted, a `com.android.phone` crash loop would
   make RescueParty reboot (looks like a boot loop); `adb logcat -b crash`.
+  Answered by the 2026-11-29 logs: rild, not com.android.phone, crash-looped
+  (below); RescueParty was not involved.
+
+## User report with logs (2026-11-29, `lineage-22.2-20261127`, A2017G, SIM in slot 1)
+
+Both cameras work (the 2026-11-14 black preview did not reappear). The phone
+boot-looped with the SIM inserted, usually booted without it, with occasional
+reboots; no audio on plugged-in headphones; no root (Magisk Alpha 30.7/31.1
+boot-loops, Lygisk and KernelSU call the 4.4 kernel unsupported). The log
+archive of that phone (28 logcat rotations, pstore, TWRP):
+
+- **SIM: rild crash-loop, root cause found and fixed.** Every
+  `RIL_REQUEST_GET_SIM_STATUS` reply crashed rild with SIGSEGV at NULL:
+  `getIccCardStatusResponse: Invalid response` in `RILC`, then
+  `radio_1_6::getIccCardStatusResponse` → `RIL_onRequestComplete` in
+  `libril-modem-lib.so`. The 2017 Qualcomm RIL answers with a 408-byte
+  `RIL_CardStatus_v6`; cuttlefish's `radio_1_6` only accepts the 888-byte
+  `RIL_CardStatus_v1_5`, so the reply was "invalid" — but the v1_5 conversion
+  still read `p_cur->base.base.iccid` (past the shorter struct) and
+  dereferenced the NULL `rilAppStatus` in its applications loop, which runs
+  exactly when a SIM is present (`num_applications > 0`). Without a SIM the
+  loop is skipped — which is why our phone (no SIM ever) never crashed.
+  Several crashes per minute, hundreds of `avc` denials and debuggerd dumps
+  each: no SIM could ever be served. Fix:
+  [`port-22.2/aosp/device_google_cuttlefish-0001-legacy-RIL_CardStatus_v6.patch`](port-22.2/aosp/README.md)
+  (views a v6-sized reply as v1_5, guards the invalid path). Next build needed.
+- **Boot loop / reboots:** around the rild storm the phone rebooted
+  repeatedly (three boots within seconds of each other; the boot after them
+  reports `kernel_panic,bug` for the previous one). Most likely fallout of
+  the crash storm (tombstone generation + `audit_lost` > 800 backlog), but
+  the panics themselves were
+  not captured: pstore's `console-ramoops` holds only the LK bootloader log,
+  the kernel console never reaches it. Verify with the fix that both the SIM
+  boot loop and the no-SIM reboots disappear; if a panic remains, capture
+  `/sys/fs/pstore` before anything else boots (as the test loop already does).
+- **Headphones:** plugging in switches the route to the AK4490 hi-fi path
+  (`headphones-hi-fi` backend; kernel logs show quat-MI2S up, ISL54405 select
+  to AK4490, unmute — then a ~10 s power cycle repeating). At the same time
+  audioserver aborted repeatedly on binder `TimeCheck` timeouts
+  (`setDeviceConnectionState`, 11x `setForceUse`), i.e. an audio route change
+  blocked for seconds and audioserver restarted mid-playback. The kernel also
+  reports `msm_pcm_playback_close: CMD_EOS failed` on front-end close. This
+  was observed only during the rild storm; retest with the fixed build first.
+  Not related: the eight `ak4961_{cram,pram,aram}_*.bin` voice-scenario
+  coefficient files the codec driver requests and the 2018 vendor never had
+  (`ak4961_aram_null`, `ak4961_cram_null`, `ak4961_cram_narrow_hs/hp/hf`,
+  `ak4961_cram_wide_headset`, `ak4961_pram_narrow`, `ak4961_pram_barge_in`;
+  the blueyfish blob list matches the stock Oreo vendor, which also lacks
+  them — stock behaves the same, so this is not the headphone problem and
+  not fixable by blobs that do not exist in any dump we have).
+- **Root:** unchanged by this fix, still open. Magisk Alpha patches the boot
+  image but the result boot-loops (no logs of that boot were captured); Lygisk
+  and KernelSU refuse the 4.4 kernel (KernelSU suggests a "legacy support
+  driver" — that means kernel-side integration, which this 4.4 tree does not
+  have). Nothing to test on the phone until someone builds a KernelSU-legacy
+  kernel or Magisk-on-4.4 logs arrive.
 
 | File | Contents |
 | --- | --- |
@@ -110,7 +173,7 @@ directory (the script documents the exact commands). It waits for
 `/srv/aosp/build.lock`, records the old `ro.build.version.security_patch`,
 old zip and sha256, proves that all 57 device and 38 kernel patches apply to
 their bases, saves the three forked project heads, syncs `lineage-22.2`
-(`repo sync`, `-j4`), restores the forks, re-applies the five AOSP patches,
+(`repo sync`, `-j4`), restores the forks, re-applies the six AOSP patches,
 rebuilds the standalone zip (`AXON7_STANDALONE=1`, `-j4`), and writes a
 summary with before/after patch levels and hashes. The vendor patch string
 stays at the level of the 2018 Oreo blobs (`2018-12-01`); only the platform
