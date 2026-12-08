@@ -3,9 +3,15 @@
 | System | Phase | How to install |
 |---|---|---|
 | **Nura** (Linux, based on postmarketOS) | beta | on its own, from the microSD card: [INSTALL-NURA.md](INSTALL-NURA.md) |
-| **LineageOS 22.2** (Android 15) | unofficial release | TWRP zip: [newest release](https://github.com/devilAPI/zte-axon7/releases/tag/lineageos-latest) (requirements in its notes: Oreo universal bootloader; works with or without the community vendor partition); developers: [DEV-MULTIBOOT.md](DEV-MULTIBOOT.md) |
-| **LineageOS 24** (Android 17, mainline Linux) | alpha | stand-alone TWRP zip on the **stock partition layout** (no multi-boot, boot menu or vendor partition): [newest release](https://github.com/devilAPI/zte-axon7/releases/tag/lineageos-24-latest) (requirements in its notes); the installer refuses a phone still on the developer `los_*` layout |
+| **LineageOS 22.2** (Android 15) | unofficial release, `lineage-22.2-20261127` | TWRP zip: [newest release](https://github.com/devilAPI/zte-axon7/releases/tag/lineageos-latest) (requirements in its notes: Oreo universal bootloader, TWRP 3.3.x; **installs on either partition layout** — with the 512 MiB community vendor partition or on ZTE's original stock layout, no repartitioning; the installer checks which one before writing anything); developers: [DEV-MULTIBOOT.md](DEV-MULTIBOOT.md) |
+| **LineageOS 24** (Android 17, mainline Linux) | alpha | stand-alone TWRP zip on the **stock partition layout** (no multi-boot, boot menu or vendor partition; `cache` becomes Android's `/metadata` and keeps the GPU zap): [newest release](https://github.com/devilAPI/zte-axon7/releases/tag/lineageos-24-latest) (requirements in its notes). The installer refuses a phone still on the developer `los_*` layout. Needs an old Android ROM in `system` (or a vendor partition, or a previous stand-alone install) as the GPU `a530_zap` firmware source. The install path is harness-tested, not yet installed on a phone |
 | **iOS 16.7.16** | alpha | no downloads during the alpha (built on your PC from Apple's IPSW); developers: [DEV-MULTIBOOT.md](DEV-MULTIBOOT.md) |
+
+**TWRP version:** 3.3.0-0 is the version tested with both LineageOS zips;
+3.3.1-0 was tested with the 22.2 stock-layout zip. The reports of
+3.7.0_9-0 restarting by itself could not be reproduced on our second phone
+(3.7.0_9-0, 3.6.2_9-0 and 3.3.1-0 each booted and stayed up 10 minutes):
+[docs/twrp-ailsa_ii-3.7.0-restart.md](docs/twrp-ailsa_ii-3.7.0-restart.md).
 
 The multi-boot setup (boot menu with all three systems) is the development
 setup; it is described in [DEV-MULTIBOOT.md](DEV-MULTIBOOT.md).
@@ -41,4 +47,6 @@ vendor = 512 MiB from the tail of system:
     sgdisk --new=28:<old_end-131071>:<old_end> --change-name=28:vendor /dev/block/sde
 
 Also: the bootstack zip overwrites recovery, so TWRP must be written back after
-flashing it.
+flashing it. LineageOS 22.2 no longer needs the vendor partition (the installer
+installs the stock layout without one), so the PARTY/sgdisk step is only needed
+for ROMs or multi-boot setups that require it.

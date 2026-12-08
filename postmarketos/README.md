@@ -1,11 +1,13 @@
 # Nura: postmarketOS for the ZTE Axon 7 (mainline Linux)
 
-Status: **beta** (2026-11-08). Nura is this postmarketOS port's name for
+Status: **beta** (2026-12-08; kernel series r32, `device-zte-axon7` pkgrel 27). Nura is this postmarketOS port's name for
 users; packages and device names stay `zte-axon7`. Install guide for users:
 [../INSTALL-NURA.md](../INSTALL-NURA.md). What works: display, touch,
-on-screen keyboard, Wi-Fi, Bluetooth, SSH, USB OTG, battery level. New and
-still to be confirmed by eye/ear: Hi-Fi headphone audio, vibration, torch,
-flip cover sensor (see *Hardware added 2026-11-09*).
+on-screen keyboard, Wi-Fi, Bluetooth, SSH, USB OTG, GPU acceleration, battery level.
+Kernel patches 0001-0063 are synced with the LineageOS 24 kernel base
+(accelerometer scale 0063, NoC keep-alive 0015, btqca reset 0021, PSCI idle,
+plus the r32 Wi-Fi rescan fix in the package). Still to be confirmed by eye/ear: Hi-Fi headphone audio, vibration,
+torch, flip cover sensor (see *Hardware added 2026-11-09*).
 
 Device `zte-axon7`, mainline **Linux 7.3.1** (the newest stable release;
 postmarketOS's own msm8996 kernel is at 6.19.5, and everything the Axon 7
@@ -172,7 +174,8 @@ Logs after a crash: boot TWRP and read `/sys/fs/pstore/*` (see `../docs/hardware
 - **Display**: works (S6E3HA3 driver and bonded DSI, patches 0002, 0004; DPU drives DSI-1 at 1440x2560, `msmdrmfb` console). It needs `msm.prefer_mdp5=0`, or the MDP5 driver takes MDSS and cannot drive two links.
 - **USB OTG**: works on PI5USB302 units (automatic host/device); the HD3SS3220 variant is untested on a phone. The PI5USB302 interrupt is unusable (polled).
 - **Wi-Fi roaming**: the QCA6174 firmware often does not acknowledge key deletions; ath10k waited 3 s for it on every roam and group rekey, after which a WPA3/PMF router (FRITZ!Box here) rejected the new association and every 4-way handshake timed out for minutes. Patch 0008 (after Richard Acayan's RFC on the ath10k list) stops waiting for DISABLE_KEY. Tested: forced roams 2.4 → 5 GHz and back now take 0.4–0.5 s with no key timeout.
-- Still missing: the SMB1351 parallel charger (charging stops at 2 A), headset buttons, camera autofocus loop and OIS, fingerprint (TrustZone), suspend (broken on msm8996 mainline in general). Charging, audio, sensors and both cameras are in the table below.
+- **Accelerometer scale**: fixed in patch 0063 (14211 nm/s² per LSB, the phone's factory calibration via `sns.reg`), measured 9.88 m/s² at rest instead of 10.65. Part of the r32 series.
+- Still missing: the SMB1351 parallel charger (charging stops at 2 A; driver in r28, off by default until tested), headset buttons, camera autofocus loop and OIS, fingerprint (TrustZone). Charging, audio, sensors and both cameras are in the table below.
 
 ## Audio: repeated playback and the ADSP restart (2026-11-22)
 

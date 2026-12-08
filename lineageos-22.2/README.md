@@ -6,17 +6,25 @@ Kernel: [`kernel-4.4/`](kernel-4.4) is a submodule of
 `kernel-4.4-patches/` applied). Check it out with
 `git submodule update --init lineageos-22.2/kernel-4.4`.
 
-Status (2026-11-05): **no LineageOS 19.1 or newer exists for the Axon 7**,
-neither builds nor sources. The newest is an unofficial **LineageOS 18.1
-(Android 11)** by blueyfish / rcky844 (tipzbuilds), 2026-11-01.
+Status (2026-12-08): **released as unofficial LineageOS 22.2** on two partition
+layouts (`lineage-22.2-20261127`, below). Open on the release zip: one user report of
+**no SIM detected, a black camera preview on first start and a boot loop on the second
+start** (see the user-report section); cellular, calls and mobile data are untested here.
+LineageOS 24 (Android 17, mainline kernel) is a separate alpha port
+([../lineageos-24-mainline](../lineageos-24-mainline)).
+
+Historical context: before this port, **no LineageOS 19.1 or newer existed for
+the Axon 7**, neither builds nor sources (2026-11-05). The newest public ROM
+then was an unofficial **LineageOS 18.1 (Android 11)** by blueyfish / rcky844
+(tipzbuilds), 2026-11-01.
 
 Our port (2026-11-07): **LineageOS 22.2 (Android 15) boots to the setup
-wizard** in the triple boot (shim menu entry, `los_boot`, /data on
-`los_data`, file-based encryption), with the 4.4 kernel port
+wizard** in the triple boot (shim menu entry, `los_boot`, /data on `los_data`, file-based encryption), with the 4.4 kernel port
 ([KERNEL-4.4-PORT.md](KERNEL-4.4-PORT.md)) and the device tree series in
-`port-22.2/` (0001-0046, plus three patches to the Android tree in
-`port-22.2/aosp/` and kernel patches 0008-0020). Developer builds, nothing
-published yet. Confirmed on the phone (2026-11-08): display, touch, USB/adb,
+`port-22.2/` (0001-0059, plus six patches to the Android tree in
+`port-22.2/aosp/` and kernel patches 0001-0038). Developer builds; the
+2026-11-08 findings below were the first phone runs.
+Confirmed on the phone (2026-11-08): display, touch, USB/adb,
 backlight, Wi-Fi, Bluetooth, NFC, 42 sensors, GPS service, flashlight,
 fingerprint driver and daemon, both cameras detected (HAL3), the sound card
 (AK4961 + AK4490, audio HAL routes and the speaker amplifier switch on), the
@@ -37,7 +45,7 @@ TWRP 3.7 can format `/data` as f2fs while this ROM needs ext4, and PARTY's
 download is dead (`tools/axon7-make-vendor.sh` replaces it). Cellular is
 **untested** on A2017U. The read-only `tools/axon7-preflight.sh --rom los22`
 checks these before flashing; it warns (not fails) when vendor is absent,
-ready for the stock-layout 22.2 zip from `agent/stock22`.
+because the release zip installs on the stock layout too.
 
 Old vendor blobs on Android 15, and what makes them run (2026-11-08):
 
@@ -51,7 +59,8 @@ Old vendor blobs on Android 15, and what makes them run (2026-11-08):
 | camera, fingerprint | `libstdc++.so`, `libimg_utils`, `libandroid.so`, `checkCallingPermission` | `libstdc++_vendor`, frameworks/av patch, dropped NEEDED, `libbinder_perm_shim` |
 | camera HAL | cameras exposed as HAL1 | `persist.vendor.camera.HAL3.enabled=1` (0045) |
 | ims_rtp_daemon | `libmedia.so` | NEEDED dropped (unused) |
-(`lineage-22.2-*-UNOFFICIAL-axon7.zip`) is not for the triple boot: it
+
+The released zip (`lineage-22.2-*-UNOFFICIAL-axon7.zip`) is not for the triple boot: it
 writes `boot` and would replace the boot menu. Test boots run unattended
 with `ios/tools/axon7-los-test.sh`. Developer builds (`AXON7_ADB_KEYS`)
 have adb for that one host and write each boot's log to `los_metadata`;
@@ -88,7 +97,9 @@ To check on the next build (needs the build server):
 | [FLASHING-PLAN.md](FLASHING-PLAN.md) | installing LineageOS 18.1 (or crDroid 7.39) on an A2017G: files, checksums, what the installer checks, backups, EDL rescue |
 | [BUILD-PLAN-LOS22.md](BUILD-PLAN-LOS22.md) | what porting LineageOS 22.2 (Android 15) takes: a 4.4 kernel port (as gemini / LG msm8996 got), device tree forward-port, blob shims, and a build setup for an 8-thread / 31 GB / 400 GB machine |
 | `build/local_manifests/axon7.xml` | repo local manifest for the build |
-| [port-22.2/](port-22.2/) | the device tree forward-port to 22.2 (patch series, not built yet) |
+| [port-22.2/](port-22.2/) | the device tree forward-port to 22.2 (patch series `device_zte_axon7/0001`-`0059` plus patches to the Android tree in `aosp/`) |
+| [ci/build-zip.sh](ci/build-zip.sh) | CI build of the release zip: two builds (vendor / stock layout) combined by `ci/combine-zip.py` |
+| [docs/flash-test-20261127-stock-layout.md](docs/flash-test-20261127-stock-layout.md) | flash test of `lineage-22.2-20261127` on ZTE's stock layout (A2017G, TWRP 3.3.1-0) |
 | [ci/monthly-security-update.sh](ci/monthly-security-update.sh) | one script for the monthly upstream security-patch update (below) |
 
 ## Monthly security-patch updates
@@ -124,11 +135,23 @@ is a human step.
 
 ROM zips, recovery images and vendor blobs are not in this repository.
 
-**Partition layouts (2026-11-26):** the release zip is built twice from one tree
+**Partition layouts (released 2026-11-27):** the release zip is built twice from one tree
 (`ci/build-zip.sh`: `AXON7_STANDALONE=1` with a vendor image, `AXON7_STANDALONE=novendor`
 with the vendor files inside system and `/vendor -> /system/vendor`) and combined by
 `ci/combine-zip.py`. Its updater-script first runs the read-only `ci/axon7-layout.sh`
 (vendor partition >= 512 MiB: community layout; else stock layout; system/boot unusable:
 abort before any write). Offline tests: `ci/test-layout.sh`, `ci/test-combine.py`
 (with `EDIFY_SIM`, the real AOSP edify interpreter, built by `ci/edify-sim/build.sh`).
-Device tree: `port-22.2/device_zte_axon7/0058`.
+Device tree: `port-22.2/device_zte_axon7/0059` (labels and `fs_config` for
+`/system/vendor`, verified against the vendor-layout image: 1882 identical labels with
+`ci/verify-stock-image.py`, which checks the built image through `debugfs`).
+
+`lineage-22.2-20261127` is the first release built from this: platform security patch
+`2026-11-01`, A2017U/A2017 model strings accepted in the OTA assert. Flash test on an
+A2017G with ZTE's original layout and TWRP 3.3.1-0 passed —
+[`docs/flash-test-20261127-stock-layout.md`](docs/flash-test-20261127-stock-layout.md):
+installed, booted, SELinux enforcing with 0 denials, Wi-Fi/audio/camera services up,
+2 h 39 min uptime. TWRP-side fixes found by that test: `axon7-layout.sh` needs
+`#!/sbin/sh` (TWRP has no `/bin/sh`) and 64-bit size compares (TWRP 3.3.1's busybox
+`[ -ge ]` overflows above 4 GiB). The newer `lineage-22.2-20261126` standalone zip
+(vendor layout, same ASB) was not flashed.

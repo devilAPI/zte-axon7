@@ -1,8 +1,8 @@
 # Handoff: ZTE Axon 7 (A2017G), Nura + LineageOS 24 on mainline Linux
 
-State of 2026-11-14. Written for continuing the work on another PC with
-Claude Code. Section 1 is the prompt to paste; the rest is the reference it
-points to.
+State of 2026-12-08 (sections 4-6 refreshed; 1-3 from 2026-11-14). Written for
+continuing the work on another PC with Claude Code. Section 1 is the prompt to
+paste; the rest is the reference it points to.
 
 ## 1. Prompt for Claude Code on the other PC
 
@@ -135,84 +135,61 @@ pushed by the test): `tools/aarec.c` (AAudio capture level), `tools/aaplay.c`
 (AAudio tone, AUDIBLE), `tools/sensread.c` (5 sensors through sensorservice),
 `tools/planedump.c` (dump the scanned-out DRM planes) in the LOS tree.
 
-## 4. Where things stand (LineageOS 24, build 28)
+## 4. Where things stand (LineageOS 24, 2026-12-08)
+
+The detailed table per area and every phone run (`ios/logs/los24-m1a-N-*`)
+are in `lineageos-24-mainline/PLAN.md` §9. As of the last verified runs:
 
 | Area | State |
 |---|---|
-| Boot | Boots to the setup wizard and launcher, SELinux permissive. Kernel patches: 0002 (PID 1 fs_struct for Android init), 0003 (DRM CRTC fence race BUG_ON -> warning; fixed a panic ~3 min after boot) |
-| GPU | Mesa freedreno FD530 (GLES 3.1), minigbm `nocompression` (linear), RenderEngine + HWUI `skiagl` |
-| Display | drm_hwcomposer on DPU (`msm.prefer_mdp5=0`), dual-DSI command-mode Samsung S6E3HA3 1440x2560. **Slow, see 5.1** |
-| Backlight | ueventd now gives `system` the brightness/bl_power files (build 28), but the slider does not change the value yet (stays 211) |
-| Wi-Fi | scans (goldfish legacy HAL, `BOARD_WLAN_DEVICE := emulator`); association with a real network seen in a dmesg (owner connected); not tested by script |
-| Bluetooth | turns on |
-| Audio | AIDL default HAL with our patches: 0001 (q6asm period steps), 0002 (mixer routes per device from `/vendor/etc/audio_routes.conf`, wired devices, earpiece). Mic capture works (AAudio). Mixer route log `applyMixerRoute: card 0 route mic (4 controls, 0 failed)`. Jack input device present; `config_useDevInputEventForAudioJack` via RRO FrameworksResAxon7m. **Speaker playback never heard yet** (quiet-hour builds are muted) |
-| Sensors | all 5 work through sensorservice (BMI160 accel/gyro 49 Hz, AK09915 mag, RPR0521 light/proximity); sns-reg serves `/persist/sensors/sns.reg`. Accel magnitude 8 % high, same raw values on Nura |
-| Keys | touch keys deliver Back/Home/App switch; Home is disabled by the setup wizard only |
-| Modem, camera, GPS, fingerprint, NFC | not done in LOS 24 (camera: 0 devices) |
+| Boot | boots to the setup wizard and launcher, SELinux permissive. Plain reboot returns to LineageOS (PON reboot reason cleared). |
+| GPU / display | Mesa freedreno FD530 (GLES 3.1), drm_hwcomposer on DPU, minigbm linear; 1440x2560, touch 100 Hz (Nura 0044/0045), backlight linear (0005), QSEED2 scaler (0013). GPU faults fixed by 0008 v2; GPU governor `performance` after boot |
+| Audio | AIDL default HAL + mixer routes; speaker/mic work (Vorbis plays). Headphone/earpiece by ear still to do |
+| Sensors | all 5 through sensorservice; accelerometer scale fixed (kernel 0063) |
+| Wi-Fi / BT | Wi-Fi scans and connects (late-PCIe rescan helper); Bluetooth reaches `State: ON` on every boot (kernel 0021) |
+| Modem | online (rmtfs serves a writable EFS shadow under /data, 15/15 boots without MPFS fatals), GNSS service starts. **No SIM ever served**: calls/SMS/data untested |
+| Radio / data | own QMI radio HAL (messaging + voice stub), IPA v2.5 data path implemented; without a SIM WDS answers QMI error 70 (mapped to RadioError 40) |
+| NFC | PN548 AIDL HAL proven with a test-only shim and `pn5xx-raw`; not enabled in default builds (`AXON7_NFC`) |
+| Camera | libcamera + torch HAL; both sensors capture and AE responds. Fingerprint, deep sleep: not done |
+| Release zip | stand-alone (stock layout) by default since 2026-11-21; installer harness 13/13; **not installed on a phone yet**. CI image build failed on a duplicate `nfc_device` SELinux type (fixed 2026-12-08, `57693de`) |
 
 ## 5. Open work, in order
 
-### 5.1 LineageOS 24 performance (owner: "performance in LOS is bad")
+### 5.1 LineageOS 24 stand-alone zip: phone test
 
-Measured (runs 27p, 28; `ios/logs/los24-m1a-27p-perf.txt`, PLAN.md row
-"Performance, run 27p"):
-- CPU at max (cpufreq-dt, schedutil), GPU devfreq reaches 624 MHz, real GPU
-  (not llvmpipe).
-- After setup: device composition (2 HWC planes), but the screen updates at
-  exactly 30 fps (present2present 33 ms). Apps: post2acquire (queueBuffer to
-  GPU done) ~20 ms per frame, the same at 133 and 624 MHz and with
-  `debug.mesa.fd.mesa.debug=sysmem` -> not GPU execution time, probably
-  waiting (buffer release fences from the command-mode panel?).
-- Client composition (notification shade, animations, setup wizard):
-  RenderEngine 48-90 ms per composite, 11-20 fps.
-- HW vsync works: drm_hwcomposer's DRM_IOCTL_WAIT_VBLANK returns every
-  15-16 ms, commits are non-blocking (<1 ms). The earlier "No Last HW vsync"
-  was sampled with the screen off.
-- `wm size 1080x1920` made apps fast (2 ms) but forces client composition
-  (drm_hwc cannot scale): worse overall. Reverted.
+Install the CI-built zip on the second phone (needs an old system ROM or
+vendor partition as the GPU-zap source, see `ci/release-notes.md`); check the
+installer messages, the first start, the `/metadata` on cache, Wi-Fi and the
+GPU. Then publish the draft release.
 
-Next steps:
-1. Find out what the 20 ms are: GPU job timing via ftrace. The msm GPU
-   tracepoints were not under `events/msm/` on the build-28 kernel
-   (`tools/los24-perfprobe.sh` now lists the available event dirs); check
-   CONFIG_FTRACE/event naming, else use perfetto with `gpu` + `sched` + fence
-   events. Compare dequeueBuffer waits (HWUI `dequeueBuffer` in a perfetto/
-   atrace capture) with GPU busy time.
-2. Depending on that: more buffers / SF timing (`ro.surface_flinger.*`,
-   `debug.sf.*` durations), DPU command-mode release-fence timing in the
-   kernel, UBWC on DPU (minigbm currently forces linear: was needed for MDP5),
-   devfreq tuning.
-3. Backlight slider (value stays 211): check which path drm_hwcomposer uses
-   and whether the framework talks to it (lights HAL?).
+### 5.2 SIM-dependent work (blocks radio, data, camera issues from the 22.2 user report)
 
-### 5.2 Audible speaker test (18:30 or later, never in quiet hours)
-
-Build without `AXON7_SPEAKER_MUTE` (unmuted `audio_routes.conf`), then in
-LineageOS: `aaplay 2 1000 -20` (`/data/local/tmp`), check
-`applyMixerRoute: ... route speaker`, ALSA errors, the owner listens. Then
-earpiece (in-call/communication mode) and headphones (owner plugs in).
+Needs a SIM card in the phone (see `to-test.md`): UIM card status, then SMS
+(WMS), data (IPA/rmnet settings), calls (q6voice). The 22.2 release has a
+user report of "SIM not detected" that the same tests would explain.
 
 ### 5.3 Other LineageOS 24 items
 
-SELinux policy (everything runs permissive; the sensors HAL has no domain),
-Wi-Fi association test (needs credentials from the owner), modem
-(rmtfs/qrtr), camera, accelerometer scale (kernel, shared with Nura), owner
-tests: headphone plug, touch keys after setup.
+SELinux enforcing (all domains exist, policy still permissive), deep sleep,
+fingerprint (TrustZone), NFC enabled in a real image, owner tests: headphone
+plug, notification LED, GNSS fix outdoors, touch keys after setup.
 
 ### 5.4 Nura
 
-- `device-zte-axon7` r23 on main (not in an image yet): `axon7-audio-kick`
-  restarts the ADSP if the sound card is missing 45 s after boot (tested by
-  hand on the phone). Changelog line is in XDA-POST-NURA.md.
-- The DRM CRTC fence race (LOS kernel patch 0003) is in Nura's kernel too;
-  only userspace that asks fence names (Android HWUI) hits it. Consider
-  moving 0003 into Nura's series.
+- r32 (kernel series 0001-0063, `device-zte-axon7` pkgrel 27) is committed; the
+  package build needs the owner's sudo (`to-test.md` section A), then a
+  boot test on the main phone (Wi-Fi rescan, accelerometer).
+- 22.2: monthly updater (`lineageos-22.2/ci/monthly-security-update.sh`) — the
+  2026-11 ASB zip was built but not flashed.
 
 ## 6. History in one paragraph
 
-LOS 24 reached the setup wizard on 2026-11-11 (run 14b). 2026-11-12:
-Mesa + skiagl gave a clean screen (run 19), Wi-Fi scan (18), audio routes and
-capture (20-23), sensors (24-26: sns-reg fdsan crash, SLPI restart freeze,
-then the CRTC fence panic fixed by kernel patch 0003), mixer routes per
-device (27), performance analysis (27p) and the backlight permission fix
-(28). Details and every run: `lineageos-24-mainline/PLAN.md`.
+LOS 24 reached the setup wizard on 2026-11-11 (run 14b); Mesa + skiagl gave
+a clean screen (run 19, 2026-11-12). Through November: audio routes and
+capture, sensors (SLPI), touch (156 ms -> 10 ms), backlight, GPU VM faults,
+30 fps -> vsync-rate composition, camera, SELinux domains, modem EFS shadow
+fix (15/15 boots), mobile-data path, NFC HAL. 2026-11-21 the stand-alone
+(stock-layout) zip replaced the multi-boot-only release; 2026-12-08 that
+series was rebased onto the current branch, the installer got single-boot
+safety and an EXIT-trap clean-up, and a duplicate SELinux type that blocked
+the image build was fixed. Details and every run: `lineageos-24-mainline/PLAN.md`.

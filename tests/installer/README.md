@@ -21,8 +21,15 @@ bash tests/installer/test_los24_preflight.sh
 - **LineageOS 24** (`test_los24_preflight.sh`, `los24-update-binary`): runs
   the updater script itself with `AXON7_TEST_*` paths pointing at fake sysfs
   and block devices. Checks refusal before any write for unknown device or
-  model, wrong or unreadable TrustZone, and missing vendor partition. The
-  LOS 24 installer still needs a vendor partition for the GPU firmware;
-  that requirement is separate from the LOS 22.2 one. The updater is a
-  test fixture copied from d6890eb and may lag the current CI copy (for
-  example, the later `axon7m` device token).
+  model, wrong or unreadable TrustZone, and missing boot/system/cache.
+  Stock-layout cases need `zip` (and `unzip`) installed; it is known not to
+  pass in full against the current fixture (the test expects the updater's
+  `zip=` value as a file path, but the stand-alone updater reports the
+  extracted file inside the zip, so two standalone cases fail).
+  **Note:** the fixture (`los24-update-binary`) dates from the old
+  developer flavour, which required a vendor partition. The current
+  stand-alone installer no longer needs one (a vendor partition is only
+  used as the GPU-firmware source when present); it has its own, newer
+  harness: `lineageos-24-mainline/ci/test-installer.sh` (13 scenarios,
+  including the multi-boot refusal and reinstall-from-cache). Use that one
+  for the 24 zip.
