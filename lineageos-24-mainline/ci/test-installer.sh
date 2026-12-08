@@ -87,6 +87,7 @@ cat > "$work/bin/mount" <<'EOS'
 for a in "$@"; do last=$a; done
 case "$last" in
   */old) mkdir -p "$last"; [ ! -d "${FAKE_FIXTURE:?}/etc" ] || cp -r "$FAKE_FIXTURE/etc" "$last/" 2>/dev/null || true ;;
+  */oldcache) mkdir -p "$last"; [ ! -d "$FAKE_FIXTURE/cache-fw" ] || cp -r "$FAKE_FIXTURE/cache-fw/." "$last/" 2>/dev/null ;;
   */v) mkdir -p "$last"; [ ! -d "$FAKE_FIXTURE/vendor" ] || cp -r "$FAKE_FIXTURE/vendor/." "$last/" 2>/dev/null ;;
   */cache) mkdir -p "$last" ;;
 esac
@@ -127,18 +128,33 @@ for f in mdt b00 b01 b02 b03 b04 b05 b06 b07; do
 	echo SYSTEM > "$work/fixture/etc/firmware/a530_zap.$f"
 	echo VENDOR > "$work/fixture/vendor/firmware/a530_zap.$f"
 done
+# A previous standalone install leaves the staged copy in /metadata/axon7-fw
+# on cache; the fixture for the reinstall case has only that (old `system` is
+# a super image that cannot be mounted, and the stock layout has no vendor).
+mkdir -p "$work/fixture-cache/cache-fw/axon7-fw"
+for f in mdt b00 b01 b02 b03 b04 b05 b06 b07; do
+	echo CACHE > "$work/fixture-cache/cache-fw/axon7-fw/a530_zap.$f"
+done
 
-setup_partitions() {	# $1 = with vendor (0/1), $2 = with metadata (0/1)
+setup_partitions() {	# $1 = vendor (0/1), $2 = metadata (0/1), $3 = los_* multi-boot (0/1)
 	rm -rf "$work/sys" "$work/dest" "$work/cache"
 	mkdir -p "$work/sys/class/block" "$work/dest"
-	for spec in system:sde13:24576 boot:sde12:2048 userdata:sda9:16384 cache:sda2:8192 \
-		    los_boot:sde27:2048 los_metadata:sda4:0 los_data:sda5:0; do
+	for spec in system:sde13:24576 boot:sde12:2048 userdata:sda9:16384 cache:sda2:8192; do
 		name=${spec%%:*}; rest=${spec#*:}; dev=${rest%%:*}; sectors=${rest##*:}
 		mkdir -p "$work/sys/class/block/$dev"
 		echo "PARTNAME=$name" > "$work/sys/class/block/$dev/uevent"
 		echo "$sectors" > "$work/sys/class/block/$dev/size"
 		truncate -s $((sectors * 512)) "$work/dest/$dev"
 	done
+	if [ "$3" = 1 ]; then
+		for spec in los_boot:sde27:2048 los_metadata:sda4:0 los_data:sda5:0; do
+			name=${spec%%:*}; rest=${spec#*:}; dev=${rest%%:*}; sectors=${rest##*:}
+			mkdir -p "$work/sys/class/block/$dev"
+			echo "PARTNAME=$name" > "$work/sys/class/block/$dev/uevent"
+			echo "$sectors" > "$work/sys/class/block/$dev/size"
+			truncate -s $((sectors * 512)) "$work/dest/$dev"
+		done
+	fi
 	if [ "$1" = 1 ]; then
 		mkdir -p "$work/sys/class/block/sde28"
 		echo PARTNAME=vendor > "$work/sys/class/block/sde28/uevent"
@@ -174,7 +190,7 @@ super_sha_ok() { [ "$(sha1sum "$work/dest/sde13" | cut -d' ' -f1)" = "$(unzip -p
 boot_sha_ok() { [ "$(sha1sum "$work/dest/sde12" | cut -d' ' -f1)" = "$(unzip -p "$work/test.zip" boot.img.sha1)" ]; }
 
 # ---- standalone, no vendor partition, real `metadata` partition present ----
-setup_partitions 0 1
+setup_partitions 0 1 0
 run standalone test.zip
 expect_rc standalone 0
 super_sha_ok || fail "standalone: super hash"
@@ -188,21 +204,31 @@ grep -q 'UMOUNT .*cache' "$work/umounts" || fail "standalone: cache not unmounte
 ok "standalone (no vendor, metadata present): writes + staging + unmount"
 
 # ---- standalone without a metadata partition: no wipe attempt ----
-setup_partitions 0 0
+setup_partitions 0 0 0
 run nometa test.zip
 expect_rc nometa 0
 ! grep -q 'sda3' "$work/log" || fail "nometa: wiped a non-existent metadata partition"
 ok "standalone without metadata partition: no metadata write"
 
 # ---- physical vendor partition is the preferred firmware source ----
-setup_partitions 1 1
+setup_partitions 1 1 0
 run vendor test.zip
 expect_rc vendor 0
 grep -q '^VENDOR$' "$work/cache/axon7-fw/a530_zap.mdt" || fail "vendor: source not preferred"
 ok "standalone with vendor partition: a530_zap sourced from vendor"
 
+# ---- reinstall over a previous standalone build: firmware from cache ------
+# There `system` is a super image (mount fails) and the stock layout has no
+# vendor partition; only /metadata/axon7-fw on cache has the GPU firmware.
+setup_partitions 0 0 0
+run reinstall test.zip FAKE_FIXTURE="$work/fixture-cache"
+expect_rc reinstall 0
+grep -q '^CACHE$' "$work/cache/axon7-fw/a530_zap.mdt" || fail "reinstall: firmware not reused from cache"
+grep -q 'UMOUNT .*oldcache' "$work/umounts" || fail "reinstall: old cache mount not released"
+ok "reinstall: a530_zap reused from the staged copy on cache"
+
 # ---- refusals before any write --------------------------------------------
-setup_partitions 0 1
+setup_partitions 0 1 0
 run wrongdev test.zip FAKE_DEVICE=htc
 expect_rc wrongdev 1; expect_msg wrongdev "this zip is for the ZTE Axon 7"; expect_no_write wrongdev
 run oldtwrp test.zip FAKE_TWRP=3.2.1-8
@@ -210,6 +236,11 @@ expect_rc oldtwrp 1; expect_msg oldtwrp "too old"; expect_no_write oldtwrp
 run nofirmware test.zip FAKE_FIXTURE="$work/empty"
 expect_rc nofirmware 1; expect_msg nofirmware "no a530_zap GPU firmware"; expect_no_write nofirmware
 grep -q 'UMOUNT .*old' "$work/umounts" || fail "nofirmware: trap did not unmount old system"
+# the standalone zip must not format iOS's userdata on a multi-boot phone
+setup_partitions 0 1 1
+run mblayout test.zip
+expect_rc mblayout 1; expect_msg mblayout "multi-boot layout"; expect_no_write mblayout
+setup_partitions 0 1 0
 run badcmd badcmd.zip
 expect_rc badcmd 1; expect_msg badcmd "androidboot.super_partition=system"; expect_no_write badcmd
 run nomagic nomagic.zip
@@ -219,7 +250,7 @@ expect_rc badsuper 1; expect_msg badsuper "no logical partition 'system'"; expec
 ok "refusals: wrong device, old TWRP, no firmware, bad cmdline, bad super magic/names (no writes)"
 
 # ---- trap releases mounts after a failure past the staging step ------------
-setup_partitions 0 1
+setup_partitions 0 1 0
 run badsha badsha.zip
 expect_rc badsha 1; expect_msg badsha "does not read back correctly"
 grep -q 'UMOUNT .*cache' "$work/umounts" || fail "badsha: trap did not unmount cache"
@@ -227,7 +258,9 @@ grep -q 'UMOUNT .*old' "$work/umounts" || fail "badsha: trap did not unmount old
 ok "trap: cache and old-system mounts released on a late failure"
 
 # ---- developer multi-boot flavour still works ------------------------------
-setup_partitions 0 1
+# The multi-boot image's GPU firmware links point into the vendor partition
+# (/mnt/vendor/fw_vendor), so the installer requires it; the harness supplies it.
+setup_partitions 1 1 1
 printf 'LineageOS' > "$work/dest/sde12"
 run multiboot multiboot.zip
 expect_rc multiboot 0

@@ -48,6 +48,12 @@ rc=0
 AXON7_STANDALONE=1 AXON7_MULTIBOOT=0 AXON7_ADB_KEYS=$keys AXON7_SPEAKER_MUTE=0 AXON7_FIRMWARE=phone \
 	"$repo/lineageos-24-mainline/scripts/los24-build.sh" droid || rc=$?
 tr '\r' '\n' < "$logs/build-latest.log" | grep -E '####|build-exit|FAILED|error:' | tail -20 || true
-[ $rc = 0 ] || exit $rc
+if [ $rc != 0 ]; then
+	# The grep above only catches a few patterns; show the end of the log so
+	# the CI job's output contains the actual failing step.
+	echo "== build failed (rc $rc), last 60 lines of $logs/build-latest.log:"
+	tail -60 "$logs/build-latest.log" | tr '\r' '\n' || true
+	exit $rc
+fi
 echo "== zip $(date -u +%T)"
 AXON7_ZIP_TAG=$tag "$repo/lineageos-24-mainline/ci/make-zip.sh" /srv/los24/lineage-24.0/out/target/product/axon7m "$dest"

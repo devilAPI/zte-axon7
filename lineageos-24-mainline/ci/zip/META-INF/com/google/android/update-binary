@@ -15,6 +15,10 @@
 #                   A separate `metadata` partition, if the device has one,
 #                   is wiped; the cache-backed /metadata is never wiped after
 #                   staging. No metadata_encryption: FBE keys stay on /data.
+#     Reflashing over a previous standalone install reuses the staged
+#     a530_zap copy from cache (the old `system` is then a super image).
+#     The stock layout is required: the installer refuses a phone with the
+#     developer multi-boot partitions (there `userdata` is not Android's).
 #     No los_* partitions, no boot menu or shim needed, misc untouched.
 #   multiboot (AXON7_MULTIBOOT=1, developer builds only):
 #       system   <- super.img
@@ -129,26 +133,58 @@ if [ "$flavour" = standalone ]; then
 	[ "$(bytes "$boot")" -ge "$boot_size" ] || die "partition boot is too small for boot.img ($boot_size)"
 	[ "$(sha1sum < boot.img | cut -d' ' -f1)" = "$(cat boot.img.sha1)" ] || die "boot.img damaged (download again)"
 
-	# Find the GPU firmware in the old ROM before writing anything. A
-	# physical `vendor` partition (LineageOS 16-22.2) is the preferred
-	# source, like the developer flavour; otherwise use the old system.
+	# Refuse the developer multi-boot layout. There `userdata` is the original
+	# Android data (on the owner's phone: iOS's HFSX volume), while LineageOS
+	# lives on los_data; writing this zip would format iOS's data and replace
+	# the boot menu. Converting back to the stock layout is a partition
+	# operation (stock GPT), not something an installer should do silently.
+	lb=$(part los_boot); lm=$(part los_metadata); ld=$(part los_data)
+	if [ -n "$lb$lm$ld" ]; then
+		die "this phone has the multi-boot layout (los_boot/los_metadata/los_data). This zip installs only on the stock partition layout; restore the stock GPT first (writing here would erase the non-Android userdata and the boot menu)"
+	fi
+
+	# Find the GPU firmware before writing anything. Sources, in order: a
+	# physical `vendor` partition (LineageOS 16-22.2), the old ROM in `system`,
+	# and the copy a previous standalone install staged in /metadata/axon7-fw
+	# on cache (after the first install, `system` is a super image and cannot
+	# be mounted as a filesystem, and the stock layout has no vendor
+	# partition, so reflashing would otherwise find no firmware).
 	old=/tmp/los24/old
 	oldv=/tmp/los24/v
-	mkdir -p "$old" "$oldv" || die "cannot make firmware directories"
+	oldc=/tmp/los24/oldcache
+	staged=/tmp/los24/staged
+	mkdir -p "$old" "$oldv" "$oldc" "$staged" || die "cannot make firmware directories"
+	copy_fw() {	# source directory -> staging directory
+		for f in a530_zap.mdt a530_zap.b00 a530_zap.b01 a530_zap.b02 \
+			 a530_zap.b03 a530_zap.b04 a530_zap.b05 a530_zap.b06 \
+			 a530_zap.b07; do
+			[ ! -s "$1/$f" ] || cp "$1/$f" "$staged/$f" 2>/dev/null ||
+				die "cannot copy $f from $1"
+		done
+	}
 	if mount -o ro "$sys" "$old" 2>/dev/null; then mounted="$old $mounted"; fi
 	oldvendor=$(part vendor)
 	if [ -n "$oldvendor" ] && mount -o ro,noload "$oldvendor" "$oldv" 2>/dev/null; then
 		mounted="$oldv $mounted"
 	fi
-	fw=
-	[ ! -s "$oldv/firmware/a530_zap.mdt" ] || fw=$oldv/firmware
-	if [ -z "$fw" ]; then
+	[ ! -s "$oldv/firmware/a530_zap.mdt" ] || copy_fw "$oldv/firmware"
+	if [ ! -s "$staged/a530_zap.mdt" ]; then
 		for d in "$old/vendor/firmware" "$old/etc/firmware" \
 			 "$old/system/vendor/firmware" "$old/system/etc/firmware"; do
-			[ ! -s "$d/a530_zap.mdt" ] || { fw=$d; break; }
+			[ ! -s "$d/a530_zap.mdt" ] || { copy_fw "$d"; break; }
 		done
 	fi
-	[ -n "$fw" ] || die "no a530_zap GPU firmware found in the old system or vendor partition; restore your ROM and copy the firmware before flashing again"
+	# Do not hold ro mounts on a block device that is about to be written.
+	unmount_one "$old"; unmount_one "$oldv"
+	if [ ! -s "$staged/a530_zap.mdt" ]; then
+		umount /cache 2>/dev/null || true
+		if mount -o ro "$ca" "$oldc" 2>/dev/null; then
+			[ ! -s "$oldc/axon7-fw/a530_zap.mdt" ] || copy_fw "$oldc/axon7-fw"
+			umount "$oldc" 2>/dev/null || true
+		fi
+	fi
+	[ -s "$staged/a530_zap.mdt" ] ||
+		die "no a530_zap GPU firmware found in the old system, a vendor partition or the staged copy on cache; restore your ROM and copy the firmware before flashing again"
 
 	# The stock `cache` partition is unused by modern Android: format it
 	# ext4 and use it as the persistent /metadata from fstab. The staged
@@ -168,9 +204,11 @@ if [ "$flavour" = standalone ]; then
 	mounted="/cache $mounted"
 	fwdir=/cache/axon7-fw
 	mkdir -p "$fwdir" || die "cannot make $fwdir"
-	for f in a530_zap.mdt a530_zap.b00 a530_zap.b01 a530_zap.b02 a530_zap.b03 \
-		 a530_zap.b04 a530_zap.b05 a530_zap.b06 a530_zap.b07; do
-		[ ! -s "$fw/$f" ] || cp "$fw/$f" "$fwdir/$f" 2>/dev/null || die "cannot copy $f to /metadata/axon7-fw"
+	# Move the saved files into place (staged while cache was still the old
+	# /metadata, or from the old ROM/vendor partition).
+	for f in "$staged"/a530_zap.*; do
+		[ -e "$f" ] || continue
+		cp "$f" "$fwdir/${f##*/}" 2>/dev/null || die "cannot copy ${f##*/} to /metadata/axon7-fw"
 	done
 	[ -s "$fwdir/a530_zap.mdt" ] || die "GPU firmware copy failed"
 	sync
