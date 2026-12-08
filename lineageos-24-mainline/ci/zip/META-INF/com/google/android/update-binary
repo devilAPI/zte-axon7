@@ -179,8 +179,12 @@ if [ "$flavour" = standalone ]; then
 	if [ ! -s "$staged/a530_zap.mdt" ]; then
 		umount /cache 2>/dev/null || true
 		if mount -o ro "$ca" "$oldc" 2>/dev/null; then
-			[ ! -s "$oldc/axon7-fw/a530_zap.mdt" ] || copy_fw "$oldc/axon7-fw"
-			umount "$oldc" 2>/dev/null || true
+			mounted="$oldc $mounted"
+			if [ -s "$oldc/axon7-fw/a530_zap.mdt" ]; then
+				ui "Reusing the GPU firmware staged by the previous install..."
+				copy_fw "$oldc/axon7-fw"
+			fi
+			unmount_one "$oldc"
 		fi
 	fi
 	[ -s "$staged/a530_zap.mdt" ] ||
