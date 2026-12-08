@@ -1,0 +1,31 @@
+# Firmware partitions mounted under /vendor (modem's vfat as firmware_mnt).
+# Qualcomm's vendor policy (device/qcom/sepolicy_vndr) defines this type, but
+# the mainline port does not include that policy.
+type firmware_file, file_type, contextmount_type, vendor_file_type;
+
+# /dev/block/by-name/persist (Qualcomm's type, as for firmware_file)
+type persist_block_device, dev_type;
+
+# modem EFS partitions (read only when making the /data shadow) and rmtfs memory
+type axon7m_modem_block_device, dev_type;
+type axon7m_rmtfs_device, dev_type;
+# private writable copy of the EFS images, so EFS writes survive a modem
+# restart without ever writing modemst1/2, fsg or fsc
+type axon7m_efs_shadow_data_file, file_type, data_file_type;
+# sysfs: SLPI sensor manager IIO devices, rmtfs memory, modem remoteproc
+type sysfs_axon7m_iio, fs_type, sysfs_type;
+type sysfs_axon7m_rmtfs, fs_type, sysfs_type;
+type sysfs_axon7m_mss, fs_type, sysfs_type;
+
+# persist (read-only, sns.reg for the sensor registry) and the registry the
+# SLPI reads from /data/vendor/sensors
+type axon7m_persist_file, file_type, contextmount_type, vendor_file_type;
+type axon7m_sensors_data_file, file_type, data_file_type;
+# PN548 raw NCI character device (kernel pn5xx-raw, AXON7_NFC=1). AOSP has
+# no nfc_device type: define it here so the HAL can be labelled and allowed
+# once SELinux is enforcing.
+type nfc_device, dev_type;
+
+# /dev/rfkill (Bluetooth HAL net_bluetooth_mgmt)
+type axon7m_rfkill_device, dev_type;
+type sysfs_axon7m_btuart, fs_type, sysfs_type;
