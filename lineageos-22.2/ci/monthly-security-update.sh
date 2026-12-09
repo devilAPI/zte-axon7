@@ -296,7 +296,7 @@ NEW_VENDOR_PATCH=$(grep -m1 '^ro.vendor.build.security_patch=' "$OUT/vendor/buil
   echo "sha256_before=$OLD_SHA"
   echo "zip_after=$NEW_ZIP"
   echo "sha256_after=$NEW_SHA"
-  echo "device_patches=57 apply-clean to $DEV_BASE"
+  echo "device_patches=$(ls "$PATCHES/port-22.2/device_zte_axon7"/*.patch | wc -l) apply-clean to $DEV_BASE"
   echo "kernel_patches=38 apply-clean to $KERNEL_BASE"
   echo "aosp_patches=7 re-applied"
   echo "device_head=$(head_sha device/zte/axon7)"

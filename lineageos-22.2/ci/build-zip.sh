@@ -96,6 +96,43 @@ aosp_patch system/core "$aosp_patch_dir/system_core-0001-libutils-vendor-refbase
 aosp_patch system/libhidl "$aosp_patch_dir/system_libhidl-0001-old-constructor-maps.patch"
 aosp_patch device/google/cuttlefish "$aosp_patch_dir/device_google_cuttlefish-0001-legacy-RIL_CardStatus_v6.patch"
 
+# The device fork on the server carries the port series up to its head; the
+# patches beyond it (the stock-layout 0058/0059 today) are applied for this
+# build and the fork is reset back at the end - the 2026-11-27 manual build
+# did the same by hand ("applied during the build only, device tree restored
+# afterwards"). Without them AXON7_STANDALONE=novendor changes nothing in the
+# board config and the "stock" zip gets a vendor image (CI 2026-12-09, caught
+# by combine-zip.py). The monthly updater's AXON7_EXPECT_DEVICE_SHA check ran
+# above, before this; the EXIT trap puts the fork back for it either way.
+first_commit() { grep -m1 '^From [0-9a-f]\{7,\}' "$1" | awk '{print $2}'; }
+dev_head=$(git -c safe.directory='*' -C device/zte/axon7 rev-parse HEAD)
+restore_device_head() {
+	git -c safe.directory='*' -C "$tree/device/zte/axon7" reset --quiet --hard "$dev_head"
+}
+trap restore_device_head EXIT
+dev_patches=$here/../port-22.2/device_zte_axon7
+dev_base=$(git -c safe.directory='*' -C device/zte/axon7 rev-parse "$(first_commit "$dev_patches"/0001-*.patch)^")
+applied=$(git -c safe.directory='*' -C device/zte/axon7 rev-list --count "$dev_base"..HEAD)
+total=$(ls "$dev_patches"/[0-9][0-9][0-9][0-9]-*.patch | wc -l)
+if [ "$applied" -gt "$total" ]; then
+	echo "ERROR: device/zte/axon7 has $applied commits on the series base, the checkout has only $total patches" >&2
+	exit 1
+fi
+if [ "$applied" -lt "$total" ]; then
+	echo "== device/zte/axon7: applying patches $((applied + 1))..$total for this build (fork restored at the end)"
+	i=0
+	for f in "$dev_patches"/[0-9][0-9][0-9][0-9]-*.patch; do
+		i=$((i + 1))
+		if [ "$i" -le "$applied" ]; then continue; fi
+		if ! git -c safe.directory='*' -C device/zte/axon7 am --whitespace=nowarn "$f"; then
+			git -c safe.directory='*' -C device/zte/axon7 am --abort >/dev/null 2>&1 || true
+			echo "ERROR: git am failed for $(basename "$f")" >&2
+			exit 1
+		fi
+		echo "== device/zte/axon7: applied $(basename "$f")"
+	done
+fi
+
 build_one() {	# $1 = vendor|stock
 	local flavour out=$tree/out/target/product/axon7
 	if [ "$1" = vendor ]; then

@@ -53,6 +53,7 @@ jobs:
           sparse-checkout: |
             lineageos-22.2/ci
             lineageos-22.2/port-22.2/aosp
+            lineageos-22.2/port-22.2/device_zte_axon7
             .github/scripts
 
       - name: Build (standalone TWRP zip)
