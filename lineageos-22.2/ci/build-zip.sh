@@ -52,7 +52,11 @@ fi
 # shellcheck disable=SC1090
 . ~/.profile
 ulimit -n 65536
-export USE_CCACHE=1 CCACHE_EXEC=/usr/bin/ccache CCACHE_DIR=/srv/aosp/.ccache SOONG_GOMEMLIMIT=${SOONG_GOMEMLIMIT:-22GiB}
+# No SOONG_GOMEMLIMIT export: nothing in the lineage-22.2 soong reads it and
+# soong_build runs with env -i, so the heap limit has to come from the
+# build/blueprint patch below (port-22.2/aosp) or the kernel OOM-kills the
+# Android.bp analysis on the 31 GB build container (CI 2026-12-08).
+export USE_CCACHE=1 CCACHE_EXEC=/usr/bin/ccache CCACHE_DIR=/srv/aosp/.ccache
 export AXON7_ADB_KEYS= AXON7_TEST=
 layouts=${AXON7_LAYOUTS:-both}
 parts=$dest/parts
@@ -84,6 +88,7 @@ aosp_patch() {
 	fi
 	echo "== $proj: applied $(basename "$f") -> $(git -C "$tree/$proj" rev-parse --short HEAD)"
 }
+aosp_patch build/blueprint "$aosp_patch_dir/build_blueprint-0001-bootstrap-soft-memory-limit-for-soong_build.patch"
 aosp_patch frameworks/av "$aosp_patch_dir/frameworks_av-0001-img_utils-vendor-available.patch"
 aosp_patch frameworks/base "$aosp_patch_dir/frameworks_base-0001-SystemUI-flashlight-strength-slider-on-long-press.patch"
 aosp_patch frameworks/base "$aosp_patch_dir/frameworks_base-0002-SystemUI-flashlight-strength-set-handlesLongClick-on.patch"

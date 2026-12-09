@@ -4,6 +4,7 @@ Apply with `git am` in the named project of a `lineage-22.2` checkout.
 
 | Patch | Project | Why |
 | --- | --- | --- |
+| `build_blueprint-0001-bootstrap-soft-memory-limit-for-soong_build.patch` | `build/blueprint` | Build host, not the phone: soong_build runs with `env -i` (so `GOMEMLIMIT` cannot be passed in and nothing in the 22.2 soong reads `SOONG_GOMEMLIMIT`), and with the default `GOGC` the heap grows to about twice the live set. On the 31 GB build container the kernel OOM-killed soong_build during the Android.bp analysis of the stock-layout out dir (CI 2026-12-08). The patch sets `debug.SetMemoryLimit` to 80% of MemTotal (lxcfs reports the container's limit); same patch as `lineageos-24-mainline/aosp/build/blueprint/0001-*`. |
 | `system_libhidl-0001-old-constructor-maps.patch` | `system/libhidl` | HIDL code built before Android 10 (the Qualcomm RIL hooks, IMS, gnss, atcmdfwd blobs) registers its Bn/Bs constructors in `gBnConstructorMap`/`gBsConstructorMap`, which Android 13 removed: export them again and fall back to them, as Android 12 did. Without it the blobs abort in `getOrCreateCachedBinder`. |
 | `system_core-0001-libutils-vendor-refbase-stack.patch` | `system/core` | `pm-service` (Android 8 blob, powers the modem) keeps a RefBase object on `main()`'s stack; the vendor variant of libutils warns instead of aborting. |
 | `frameworks_av-0001-img_utils-vendor-available.patch` | `frameworks/av` | `camera.msm8996.so` links `libimg_utils` (DNG). |

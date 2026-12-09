@@ -126,7 +126,7 @@ source build/envsetup.sh
 breakfast axon7          # after the device tree is ported (lineage_axon7.mk, AndroidProducts.mk)
 m -j6 bacon              # start with -j6; go to -j8 once a build has passed without OOM; use -j4 if OOM kills hit
 ```
-Optional time/RAM saver: `export WITHOUT_CHECK_API=true` (skips the metalava API checks). If the OOM killer hits during soong/kati analysis, -j doesn't help (analysis is mostly single-process). The fix there is more swap/zram.
+Optional time/RAM saver: `export WITHOUT_CHECK_API=true` (skips the metalava API checks). If the OOM killer hits during soong/kati analysis, -j doesn't help (analysis is mostly single-process). The fix there is more swap/zram, and `port-22.2/aosp/build_blueprint-0001-*` (applied by ci/build-zip.sh): soong_build gets a soft memory limit of 80% of MemTotal, because the `env -i` soong bootstrap strips `GOMEMLIMIT` and nothing in the 22.2 soong reads `SOONG_GOMEMLIMIT`.
 
 ### Time estimates (i7-6700, HDD mirror)
 - `repo sync` (about 60 to 80 GB download): 2 to 4 h at 100 Mbit/s.

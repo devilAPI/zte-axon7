@@ -247,6 +247,7 @@ aosp_patch() {
   echo "== $proj: applied $(basename "$f") -> $(head_sha "$proj")"
 }
 
+aosp_patch build/blueprint "$PATCHES/port-22.2/aosp/build_blueprint-0001-bootstrap-soft-memory-limit-for-soong_build.patch"
 aosp_patch frameworks/av "$PATCHES/port-22.2/aosp/frameworks_av-0001-img_utils-vendor-available.patch"
 aosp_patch frameworks/base "$PATCHES/port-22.2/aosp/frameworks_base-0001-SystemUI-flashlight-strength-slider-on-long-press.patch"
 aosp_patch frameworks/base "$PATCHES/port-22.2/aosp/frameworks_base-0002-SystemUI-flashlight-strength-set-handlesLongClick-on.patch"
@@ -297,7 +298,7 @@ NEW_VENDOR_PATCH=$(grep -m1 '^ro.vendor.build.security_patch=' "$OUT/vendor/buil
   echo "sha256_after=$NEW_SHA"
   echo "device_patches=57 apply-clean to $DEV_BASE"
   echo "kernel_patches=38 apply-clean to $KERNEL_BASE"
-  echo "aosp_patches=5 re-applied"
+  echo "aosp_patches=7 re-applied"
   echo "device_head=$(head_sha device/zte/axon7)"
   echo "kernel_head=$(head_sha kernel/zte/msm8996)"
   echo "vendor_head=$(head_sha vendor/zte)"
