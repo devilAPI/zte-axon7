@@ -268,10 +268,10 @@ done
 echo "== device/kernel/vendor patches: all files apply to their bases, heads restored, trees clean"
 
 # build-zip.sh re-checks these heads after its own setup, so a wrong tree cannot
-# reach "m -j8 bacon" even if something changes between the two checks.
+# reach "m -j10 bacon" even if something changes between the two checks.
 export AXON7_EXPECT_DEVICE_SHA=$(grep '^device_zte_axon7_SHA=' "$STATE" | cut -d= -f2-)
 export AXON7_EXPECT_KERNEL_SHA=$(grep '^kernel_zte_msm8996_SHA=' "$STATE" | cut -d= -f2-)
-# The build script uses fd 9 instead of taking the lock again; m -j8.
+# The build script uses fd 9 instead of taking the lock again; m -j10.
 AXON7_BUILD_LOCK_FD=9 bash "$PATCHES/ci/build-zip.sh"
 
 NEW_ZIP=$(ls -t "$DEST"/lineage-22.2-*-UNOFFICIAL-axon7.zip | head -1)

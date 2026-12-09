@@ -134,7 +134,7 @@ build_one() {	# $1 = vendor|stock
 	set -u
 	echo "== $1 layout $(date) device $(git -c safe.directory='*' -C device/zte/axon7 log --oneline -1)"
 	echo "== kernel $(git -c safe.directory='*' -C kernel/zte/msm8996 log --oneline -1)"
-	m -j8 bacon
+	m -j10 bacon
 	cp "$(ls -t "$out"/lineage-22.2-*-UNOFFICIAL-axon7.zip | head -1)" "$parts/$1.zip"
 	# raw images for ci/verify-stock-image.sh (the out/ copies are overwritten by the next build)
 	cp "$out/system.img" "$parts/$1-system.img"

@@ -124,7 +124,7 @@ export USE_CCACHE=1 CCACHE_EXEC=/usr/bin/ccache CCACHE_DIR=/srv/ccache
 ccache -M 30G ; ccache -o compression=true
 source build/envsetup.sh
 breakfast axon7          # after the device tree is ported (lineage_axon7.mk, AndroidProducts.mk)
-m -j8 bacon              # the LXC was given more CPU/RAM on 2026-12-09; -j4 before (OOM risk on 31 GB)
+m -j10 bacon             # 2026-12-09: 12 cores, 48 GB RAM, 250 GB NVMe Gen 4 in the LXC; -j4 before (OOM risk on 31 GB)
 ```
 Optional time/RAM saver: `export WITHOUT_CHECK_API=true` (skips the metalava API checks). If the OOM killer hits during soong/kati analysis, -j doesn't help (analysis is mostly single-process). The fix there is more swap/zram, and `port-22.2/aosp/build_blueprint-0001-*` (applied by ci/build-zip.sh): soong_build gets a soft memory limit of 80% of MemTotal, because the `env -i` soong bootstrap strips `GOMEMLIMIT` and nothing in the 22.2 soong reads `SOONG_GOMEMLIMIT`.
 
