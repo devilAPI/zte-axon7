@@ -104,33 +104,29 @@ aosp_patch device/google/cuttlefish "$aosp_patch_dir/device_google_cuttlefish-00
 # board config and the "stock" zip gets a vendor image (CI 2026-12-09, caught
 # by combine-zip.py). The monthly updater's AXON7_EXPECT_DEVICE_SHA check ran
 # above, before this; the EXIT trap puts the fork back for it either way.
-first_commit() { grep -m1 '^From [0-9a-f]\{7,\}' "$1" | awk '{print $2}'; }
+patch_subject() {	# a format-patch file's commit subject, unwrapped
+	awk '/^Subject: /{
+		sub(/^Subject: (\[PATCH[^\]]*\] )?/, "")
+		s = $0
+		while ((getline line) > 0 && line ~ /^ /) { s = s line }
+		print s; exit
+	}' "$1"
+}
 dev_head=$(git -c safe.directory='*' -C device/zte/axon7 rev-parse HEAD)
-dev_ids=
 cleanup() {
-	if [ -n "$dev_ids" ]; then rm -f "$dev_ids"; fi
 	git -c safe.directory='*' -C "$tree/device/zte/axon7" reset --quiet --hard "$dev_head"
 }
 trap cleanup EXIT
 dev_patches=$here/../port-22.2/device_zte_axon7
-dev_base=$(git -c safe.directory='*' -C device/zte/axon7 rev-parse "$(first_commit "$dev_patches"/0001-*.patch)^")
-# Which series files the fork already has is decided by patch-id, not by a
-# commit count: the fork carries commits that are not in the exported series
-# (60 commits vs 59 patches, 2026-12-09), so counting cannot say which files
-# are new. patch-id is a content hash of a diff that is invariant to line
-# numbers (what git cherry uses), so a patch matches even when the series
-# was re-exported after a rebase.
-dev_ids=$(mktemp)
-git -c safe.directory='*' -C device/zte/axon7 rev-list "$dev_base"..HEAD \
-	| git -c safe.directory='*' -C device/zte/axon7 diff-tree --stdin -p \
-	| git patch-id --stable | awk '{print $1}' > "$dev_ids"
+# Whether a series file is already in the fork is decided by commit subject:
+# the fork carries commits that are not in the exported series (60 commits vs
+# 59 patches) and its early commits no longer content-match the files (patch-
+# id mismatch tried to git am 0001, CI 48300573731), but subjects survive
+# rebases and re-exports. Files whose subject is in the fork history are
+# skipped, the rest are applied in series order.
+dev_subjects=$(git -c safe.directory='*' -C device/zte/axon7 log --format=%s)
 for f in "$dev_patches"/[0-9][0-9][0-9][0-9]-*.patch; do
-	missing=0
-	while read -r pid; do
-		[ -n "$pid" ] || continue
-		grep -qxF "$pid" "$dev_ids" || missing=1
-	done < <(git patch-id --stable < "$f" | awk '{print $1}')
-	if [ "$missing" = 0 ]; then continue; fi
+	if printf '%s\n' "$dev_subjects" | grep -qxF "$(patch_subject "$f")"; then continue; fi
 	if ! git -c safe.directory='*' -C device/zte/axon7 am --whitespace=nowarn "$f"; then
 		git -c safe.directory='*' -C device/zte/axon7 am --abort >/dev/null 2>&1 || true
 		echo "ERROR: git am failed for $(basename "$f")" >&2
