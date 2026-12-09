@@ -140,26 +140,26 @@ build_one() {	# $1 = vendor|stock
 	if [ "$1" = vendor ]; then
 		flavour=1; unset OUT_DIR
 	else
-		# The vendor-in-system tree has /system/vendor as a real directory, the
+		# The stock-layout tree has /system/vendor as a real directory, the
 		# vendor build has it as a symlink to /vendor: they cannot share an out/.
 		# absolute: vendor/lineage's kernel O= prefix logic only copes with the standard out/
 		flavour=novendor; export OUT_DIR=${AXON7_STOCK_OUT_DIR:-/srv/aosp/out-novendor}
 		out=$OUT_DIR/target/product/axon7
-		# This out dir is for the stock layout only. If it holds state from
-		# another layout (or unknown state from before this stamp existed),
-		# the make graph can keep vendor rules that clash with the stock
-		# image: a reused out-novendor tripped the system/vendor->/vendor
-		# symlink guard 20 minutes into the build ("Non-symlink
-		# .../system/vendor detected!", CI 2026-11-27). Wipe it; the shared
+		# This out dir is for the stock layout only, and its state is probed,
+		# never stamped: a stamp says what a previous run intended, but the
+		# stock build before the 0058/0059 patches (CI 2026-12-09) left a
+		# vendor-configured staging tree behind - system/vendor as a symlink
+		# to /vendor - on which the stock graph's mkdir system/vendor/etc died
+		# with ENOENT at 43 % (2026-11-27's reuse tripped the system/vendor
+		# symlink guard the same way). Any staging whose system/vendor is not
+		# a real directory belongs to another layout: wipe it; the shared
 		# ccache keeps that cheap.
-		local stamp=$OUT_DIR/.axon7-layout
-		if [ -d "$OUT_DIR" ] && [ -n "$(ls -A "$OUT_DIR" 2>/dev/null)" ] \
-			&& { [ ! -f "$stamp" ] || [ "$(cat "$stamp" 2>/dev/null)" != "$flavour" ]; }; then
-			echo "== $OUT_DIR holds $([ -f "$stamp" ] && echo "'$(cat "$stamp")'" || echo unstamped) state, wiping it for the $flavour build"
+		if [ -L "$out/system/vendor" ] || { [ -e "$out/system/vendor" ] && [ ! -d "$out/system/vendor" ]; }; then
+			what=vendor-layout; [ -L "$out/system/vendor" ] || what=unknown-layout
+			echo "== $OUT_DIR holds $what state (system/vendor is $([ -L "$out/system/vendor" ] && echo a symlink || echo 'not a directory')), wiping it for the $flavour build"
 			rm -rf "$OUT_DIR"
 		fi
 		mkdir -p "$OUT_DIR"
-		echo "$flavour" > "$stamp"
 	fi
 	export AXON7_STANDALONE=$flavour
 	# Files that developer/test builds copied into out/ stay there otherwise.
