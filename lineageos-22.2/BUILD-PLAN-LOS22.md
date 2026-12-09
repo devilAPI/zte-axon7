@@ -45,12 +45,12 @@ Experienced porter, part-time:
 
 ---
 
-## Build server (LXC, i7-6700 4c/8t, 31 GB RAM, 400 GB ZFS mirror on HDD)
+## Build server (LXC; since 2026-12-09: 12 cores, 48 GB RAM, 1.5 GB swap, 250 GB NVMe Gen 4 build disk, 520 GB HDD boot drive; before: i7-6700 4c/8t, 31 GB RAM, 400 GB ZFS mirror on HDD)
 
 ### Container
 - **Ubuntu 22.04 LTS** template. LineageOS's package list targets it, and `libncurses5`/`lib32ncurses5-dev` still exist there; 24.04 and Debian 12 dropped them, so you'd have to side-load them.
 - Unprivileged is fine. Set `features: nesting=1,keyctl=1`. Nesting lets soong_ui's nsjail sandbox create namespaces; if nsjail still fails, soong prints a warning and builds unsandboxed. No `/dev/fuse`, loop devices, overlayfs or privileged mode are needed: non-A/B ext4 images are built in userspace with mke2fs/e2fsdroid, and the kernel is built inline.
-- `cores: 8`, `memory: 31744`, `swap: 32768` (the Proxmox container swap allowance). The allowance only helps if the **host** actually has swap or zram; LXC has no swap of its own.
+- `cores: 12`, `memory: 49152`, `swap: 1536` (2026-12-09 values; the swap allowance only helps if the **host** actually has swap or zram; LXC has no swap of its own).
 - Raise the file limit in the container (`ulimit -n 65536`, or `lxc.prlimit.nofile: 65536`).
 - Unprivileged + host bind mount: container uid 1000 is host uid 101000, so `chown -R 101000:101000 /tank/aosp /tank/aosp-ccache` on the host. Otherwise use Proxmox-managed mount points (`pct set <CTID> -mp0 <zfs-storage>:300,mp=/srv/aosp`), which are created with the right ownership, and set the ZFS properties below on the resulting `.../subvol-<CTID>-disk-N` dataset.
 - Example host config, in `/etc/pve/lxc/<CTID>.conf` or via `pct set`:
@@ -67,7 +67,7 @@ Experienced porter, part-time:
   ```
 
 ### Memory, swap and zram
-LineageOS recommends 64 GB RAM for lineage-21+. With 31 GB, give the container **about 32 GB of swap allowance** and back it on the host with **zram** (`zram-tools`/`systemd-zram-generator`, zstd, 16 to 24 GB). An optional swap file/partition can sit on a **non-ZFS** device. **Never put swap on a ZFS zvol**, because it can deadlock under memory pressure. Peaks come from kati/soong analysis (about 20 to 25 GB), metalava/doclava, R8 and lld links.
+LineageOS recommends 64 GB RAM for lineage-21+. Since 2026-12-09 the container has 48 GB, which covers the peaks below with headroom (and the `port-22.2/aosp` blueprint patch caps soong at 80% of MemTotal); the old 31 GB advice on zram/swap is kept below for a smaller box. Peaks come from kati/soong analysis (about 20 to 25 GB), metalava/doclava, R8 and lld links.
 Host zram example (Debian/Proxmox host, as root): `apt install systemd-zram-generator`, then `/etc/systemd/zram-generator.conf` = `[zram0]` / `zram-size = 24576` / `compression-algorithm = zstd` / `swap-priority = 100`, then `systemctl daemon-reload && systemctl start systemd-zram-setup@zram0`. zstd zram typically holds 2.5 to 3.5x, so 24 GB of zram costs about 7 to 9 GB of real RAM only when it's in use.
 **Cap the host's ZFS ARC** (for example `options zfs zfs_arc_max=6442450944` = 6 GiB, if the host's RAM is tight) so the ARC and the container don't fight.
 
@@ -85,9 +85,14 @@ zfs create -o compression=off  -o atime=off -o recordsize=128K tank/aosp-ccache
 
 ### Pre-flight checklist (inside the container)
 ```sh
-nproc                                  # expect 8
-free -g                                # Mem ~31, Swap >= 24 (if Swap shows 0, the host has no swap/zram)
-df -h /srv/aosp /srv/ccache            # >= 300 GB free for aosp, 30-40 GB for ccache
+nproc                                  # expect 12
+free -g                                # Mem ~47, Swap ~1.5
+df -h /srv/aosp                        # 250 GB NVMe (2026-12-09): tight. Rough budget: tree+.repo ~120 GB,
+                                       # out/ ~60 GB, out-novendor/ ~50 GB, ccache (capped 30 GB), releases/parts ~10 GB.
+                                       # That can exceed 250 GB - offload cold data (old release zips, parts images,
+                                       # optionally ccache or the .repo bundles) to the 520 GB HDD boot drive and
+                                       # prune old parts after a verified build. The out dirs are wipe-and-rebuild
+                                       # flex space if a build needs room urgently.
 zfs get compression,atime,sync,recordsize,xattr tank/aosp   # on the host
 ulimit -n                              # >= 65536
 cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null; unshare -Ur true && echo userns-ok   # nsjail sandbox
