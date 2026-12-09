@@ -106,32 +106,38 @@ aosp_patch device/google/cuttlefish "$aosp_patch_dir/device_google_cuttlefish-00
 # above, before this; the EXIT trap puts the fork back for it either way.
 first_commit() { grep -m1 '^From [0-9a-f]\{7,\}' "$1" | awk '{print $2}'; }
 dev_head=$(git -c safe.directory='*' -C device/zte/axon7 rev-parse HEAD)
-restore_device_head() {
+dev_ids=
+cleanup() {
+	if [ -n "$dev_ids" ]; then rm -f "$dev_ids"; fi
 	git -c safe.directory='*' -C "$tree/device/zte/axon7" reset --quiet --hard "$dev_head"
 }
-trap restore_device_head EXIT
+trap cleanup EXIT
 dev_patches=$here/../port-22.2/device_zte_axon7
 dev_base=$(git -c safe.directory='*' -C device/zte/axon7 rev-parse "$(first_commit "$dev_patches"/0001-*.patch)^")
-applied=$(git -c safe.directory='*' -C device/zte/axon7 rev-list --count "$dev_base"..HEAD)
-total=$(ls "$dev_patches"/[0-9][0-9][0-9][0-9]-*.patch | wc -l)
-if [ "$applied" -gt "$total" ]; then
-	echo "ERROR: device/zte/axon7 has $applied commits on the series base, the checkout has only $total patches" >&2
-	exit 1
-fi
-if [ "$applied" -lt "$total" ]; then
-	echo "== device/zte/axon7: applying patches $((applied + 1))..$total for this build (fork restored at the end)"
-	i=0
-	for f in "$dev_patches"/[0-9][0-9][0-9][0-9]-*.patch; do
-		i=$((i + 1))
-		if [ "$i" -le "$applied" ]; then continue; fi
-		if ! git -c safe.directory='*' -C device/zte/axon7 am --whitespace=nowarn "$f"; then
-			git -c safe.directory='*' -C device/zte/axon7 am --abort >/dev/null 2>&1 || true
-			echo "ERROR: git am failed for $(basename "$f")" >&2
-			exit 1
-		fi
-		echo "== device/zte/axon7: applied $(basename "$f")"
-	done
-fi
+# Which series files the fork already has is decided by patch-id, not by a
+# commit count: the fork carries commits that are not in the exported series
+# (60 commits vs 59 patches, 2026-12-09), so counting cannot say which files
+# are new. patch-id is a content hash of a diff that is invariant to line
+# numbers (what git cherry uses), so a patch matches even when the series
+# was re-exported after a rebase.
+dev_ids=$(mktemp)
+git -c safe.directory='*' -C device/zte/axon7 rev-list "$dev_base"..HEAD \
+	| git -c safe.directory='*' -C device/zte/axon7 diff-tree --stdin -p \
+	| git patch-id --stable | awk '{print $1}' > "$dev_ids"
+for f in "$dev_patches"/[0-9][0-9][0-9][0-9]-*.patch; do
+	missing=0
+	while read -r pid; do
+		[ -n "$pid" ] || continue
+		grep -qxF "$pid" "$dev_ids" || missing=1
+	done < <(git patch-id --stable < "$f" | awk '{print $1}')
+	if [ "$missing" = 0 ]; then continue; fi
+	if ! git -c safe.directory='*' -C device/zte/axon7 am --whitespace=nowarn "$f"; then
+		git -c safe.directory='*' -C device/zte/axon7 am --abort >/dev/null 2>&1 || true
+		echo "ERROR: git am failed for $(basename "$f")" >&2
+		exit 1
+	fi
+	echo "== device/zte/axon7: applied $(basename "$f")"
+done
 
 build_one() {	# $1 = vendor|stock
 	local flavour out=$tree/out/target/product/axon7
