@@ -829,6 +829,26 @@ earpiece switching in the HAL, SELinux policy for the
 firmware/DRM/minigbm denials, modem (rmtfs/qrtr) and sensors. All phone tests
 run unattended (`ios/tools/axon7-los-test.sh`, `LOS_SETTLE`).
 
+## 9.1 Kernel base: Linux 7.3.1 -> 7.3.8 (2026-12-10)
+
+The kernel series and the Android patch set were ported to linux-stable
+v7.3.8 (branch `linux-7.3.8` in zte-axon7; also the postmarketOS package
+`linux-zte-axon7` pkgver). The 63-patch Nura series applies to a clean
+v7.3.8 tree with zero rejects. Overlaps with upstream 7.3.1..7.3.8:
+- `camss-vfe.c` (bb1d103df3c3, reset only when the last stream stops): a
+  different function than series 0020, both apply.
+- 0024 `pmi8996.dtsi`: whitespace-only fuzz, lands before `pmi8996_fg`.
+- btqca (WCN3950), the panel/iio/regulator Kconfig selects, msm8996
+  `aux_qos_port`: independent, apply unchanged.
+Android patch set: 0003 dropped (upstream 84b31b9b294a fixes the drm_crtc
+fence race without the BUG_ON; obsolete); 0007/0008/0010-0018/0021 dropped
+(duplicates of series 0047-0058, already applied by the series). Kept
+0002/0004/0005/0006/0009/0019/0020/0022. 0032 (qcom_smgr) now sets
+MODULE_AUTHOR/DESCRIPTION on `sns_smgr.c` (modpost warning). Verified on a
+build host: Image 30 MiB (< 48 MiB shim window), DTB, 608 modules,
+kernel.release `7.3.8-axon7m`, no warnings. **Not yet installed on a
+phone**; the next LOS 24 run should boot this kernel.
+
 ## 10. Sources
 
 - LineageOS Changelog 32: https://lineageos.org/Changelog-32/

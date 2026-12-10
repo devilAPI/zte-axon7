@@ -9,7 +9,7 @@ Kernel patches 0001-0063 are synced with the LineageOS 24 kernel base
 plus the r32 Wi-Fi rescan fix in the package). Still to be confirmed by eye/ear: Hi-Fi headphone audio, vibration,
 torch, flip cover sensor (see *Hardware added 2026-11-09*).
 
-Device `zte-axon7`, mainline **Linux 7.3.1** (the newest stable release;
+Device `zte-axon7`, mainline **Linux 7.3.8** (the newest stable release;
 postmarketOS's own msm8996 kernel is at 6.19.5, and everything the Axon 7
 needs for a first boot is already upstream). The rootfs image is one raw
 ext4 image (label `pmOS_root`) for both install destinations: the whole
