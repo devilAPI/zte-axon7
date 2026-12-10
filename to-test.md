@@ -12,6 +12,39 @@ To get into Nura from LineageOS: reboot and pick **postmarketOS** in the boot
 menu (Volume Down, then Power), or make it the default from Nura with
 `sudo axon7-bootmenu default pmos 5` (back: `sudo axon7-bootmenu default los 5`).
 
+## Open now (2026-12-10): the road to production for the stand-alone zips
+
+The stand-alone zips are published (`lineage-22.2-20261209` with the SIM
+crash fix, `lineage-24-20261210` with the either-layout installer). This is
+what still stands between them and a ROM people can daily-drive, in the
+order that unblocks the most. Tell Claude when you start an item; Claude
+does the builds, flashing and adb checks, you do the hands-and-eyes part.
+
+- [ ] **22.2 SIM test** - second phone, SIM in slot 1: flash
+  `lineage-22.2-20261209` (if the phone already runs 20261127, an in-place
+  update skips Format Data), boot, check that the SIM is detected; then
+  calls, SMS, mobile data, one by one (~15 min). If the SIM is still not
+  detected: `adb logcat -b all -d` while inserting it + `adb shell dmesg`.
+- [ ] **24 stand-alone first flash** - the installer has never run on a
+  phone: `lineage-24-20261210` on the second phone, expect a
+  "Partition layout:" line and "Done. Reboot normally (no boot menu
+  needed)"; report which layout it printed and how the first start went
+  (~15 min).
+- [ ] **24 zero-denial enforcing boot** - Claude builds the enforcing
+  stand-alone image (Run workflow, tick `enforcing`), you flash it; after
+  15 min of normal use Claude reads `adb shell cat /sys/fs/selinux/avc/*`
+  and fixes what remains. Zero distinct denials -> the release flips to
+  enforcing (the dev line booted enforcing in builds 57/58; the stand-alone
+  layout is new and needs its own pass). ~30 min of your day, 2-3
+  build/boot rounds.
+- [ ] **24 NFC phone test** - per `lineageos-24-mainline/device/zte/axon7m/
+  nfc/README.md`, on the stand-alone image (Run workflow, tick `nfc`).
+  Passes -> `AXON7_NFC` joins the release build.
+- [ ] **24 stand-by battery** - phone on its own battery, screen off, no
+  cable (the charger holds a wakeup source), a few hours or overnight;
+  Claude reads the coulomb counter before/after. Decides whether s2idle
+  standby is usable or the keep-awake default comes back.
+
 ## Open now (2026-11-27): what only a person can do
 
 In order of how much they unblock. No SIM card exists, so calls, SMS and

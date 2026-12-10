@@ -34,6 +34,14 @@ on:
         description: Put the zip into a draft release
         type: boolean
         default: true
+      enforcing:
+        description: Experimental enforcing-SELinux image (skips the release)
+        type: boolean
+        default: false
+      nfc:
+        description: Experimental PN548 AIDL HAL + pn5xx_raw (skips the release)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -57,10 +65,13 @@ jobs:
 
       - name: Build (kernel, image, TWRP zip)
         id: build
+        env:
+          AXION7_SELINUX_ENFORCING: ${{ inputs.enforcing && '1' || '' }}
+          AXION7_NFC: ${{ inputs.nfc && '1' || '' }}
         run: bash lineageos-24-mainline/ci/build-release.sh
 
       - name: Draft release
-        if: github.event_name == 'push' || inputs.release
+        if: github.event_name == 'push' || (inputs.release && !inputs.enforcing && !inputs.nfc)
         env:
           GH_TOKEN: ${{ github.token }}
           ZIP: ${{ steps.build.outputs.zip }}

@@ -42,10 +42,19 @@ echo "== kernel $(date -u +%T)"
 cat /srv/los24/kernel/prebuilt/version 2>/dev/null || true
 echo "== image $(date -u +%T)"
 keys=${AXON7_RELEASE_ADB_KEYS:-}
+# Experimental build options, opt-in via the environment (both default off in
+# the device config). AXON7_SELINUX_ENFORCING=1: enforcing SELinux test image
+# (the release stays permissive until a zero-denial stand-alone boot);
+# AXON7_NFC=1: the PN548 AIDL HAL + pn5xx_raw (per device.mk: not in CI
+# release builds before its phone test passes).
+extra=
+[ -z "${AXON7_SELINUX_ENFORCING:-}" ] || extra="AXON7_SELINUX_ENFORCING=$AXON7_SELINUX_ENFORCING"
+[ -z "${AXON7_NFC:-}" ] || extra="$extra AXON7_NFC=$AXON7_NFC"
+[ -z "$extra" ] || echo "== experimental: $extra"
 dest=/srv/los24/releases tag=
 [ -n "$keys" ] && { dest=/srv/los24/releases-testkeys; tag=TESTKEYS-NOT-FOR-RELEASE; echo "== TEST variant: adb key $keys"; }
 rc=0
-AXON7_STANDALONE=1 AXON7_MULTIBOOT=0 AXON7_ADB_KEYS=$keys AXON7_SPEAKER_MUTE=0 AXON7_FIRMWARE=phone \
+AXON7_STANDALONE=1 AXON7_MULTIBOOT=0 AXON7_ADB_KEYS=$keys AXON7_SPEAKER_MUTE=0 AXON7_FIRMWARE=phone $extra \
 	"$repo/lineageos-24-mainline/scripts/los24-build.sh" droid || rc=$?
 tr '\r' '\n' < "$logs/build-latest.log" | grep -E '####|build-exit|FAILED|error:' | tail -20 || true
 if [ $rc != 0 ]; then
