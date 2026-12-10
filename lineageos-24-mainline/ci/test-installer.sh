@@ -136,10 +136,10 @@ for f in mdt b00 b01 b02 b03 b04 b05 b06 b07; do
 	echo CACHE > "$work/fixture-cache/cache-fw/axon7-fw/a530_zap.$f"
 done
 
-setup_partitions() {	# $1 = vendor (0/1), $2 = metadata (0/1), $3 = los_* multi-boot (0/1)
+setup_partitions() {	# $1 = vendor (0/1), $2 = metadata (0/1), $3 = los_* multi-boot (0/1), $4 = system sectors (default 24576)
 	rm -rf "$work/sys" "$work/dest" "$work/cache"
 	mkdir -p "$work/sys/class/block" "$work/dest"
-	for spec in system:sde13:24576 boot:sde12:2048 userdata:sda9:16384 cache:sda2:8192; do
+	for spec in system:sde13:${4:-24576} boot:sde12:2048 userdata:sda9:16384 cache:sda2:8192; do
 		name=${spec%%:*}; rest=${spec#*:}; dev=${rest%%:*}; sectors=${rest##*:}
 		mkdir -p "$work/sys/class/block/$dev"
 		echo "PARTNAME=$name" > "$work/sys/class/block/$dev/uevent"
@@ -201,6 +201,7 @@ grep -q 'mkfs.ext4' "$work/log" || fail "standalone: cache not formatted ext4"
 grep -q 'mkfs.f2fs' "$work/log" || fail "standalone: userdata not formatted"
 grep -q 'DD .*of=/dev/block/sda3' "$work/log" || fail "standalone: metadata partition not wiped"
 grep -q 'UMOUNT .*cache' "$work/umounts" || fail "standalone: cache not unmounted"
+expect_msg standalone "layout: stock"
 ok "standalone (no vendor, metadata present): writes + staging + unmount"
 
 # ---- standalone without a metadata partition: no wipe attempt ----
@@ -214,8 +215,27 @@ ok "standalone without metadata partition: no metadata write"
 setup_partitions 1 1 0
 run vendor test.zip
 expect_rc vendor 0
+expect_msg vendor "community vendor layout"
 grep -q '^VENDOR$' "$work/cache/axon7-fw/a530_zap.mdt" || fail "vendor: source not preferred"
 ok "standalone with vendor partition: a530_zap sourced from vendor"
+
+# ---- community vendor layout: the super fills system exactly --------------
+# The community `system` is 5.5 GiB = the super image size (the stock one is
+# 512 MiB larger): the fit check must pass at equality, and the vendor
+# partition supplies the GPU firmware.
+setup_partitions 1 0 0 8192	# 4 MiB = exactly the 4 MiB test super
+run community test.zip
+expect_rc community 0
+super_sha_ok || fail "community: super hash"
+boot_sha_ok || fail "community: boot hash"
+grep -q '^VENDOR$' "$work/cache/axon7-fw/a530_zap.mdt" || fail "community: firmware not from vendor"
+ok "community vendor layout: exact-fit system accepted, vendor firmware staged"
+
+# ---- a system partition smaller than the super is refused ----------------
+setup_partitions 0 1 0 4096	# 2 MiB < the 4 MiB super
+run toosmall test.zip
+expect_rc toosmall 1; expect_msg toosmall "neither the stock nor the community vendor layout"; expect_no_write toosmall
+ok "too-small system: refused before any write"
 
 # ---- reinstall over a previous standalone build: firmware from cache ------
 # There `system` is a super image (mount fails) and the stock layout has no

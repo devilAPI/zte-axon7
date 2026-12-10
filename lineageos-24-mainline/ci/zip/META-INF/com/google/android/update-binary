@@ -2,8 +2,9 @@
 # LineageOS 24 (mainline Linux) for the ZTE Axon 7, TWRP installer.
 #
 # Two flavours, selected by the "flavour" file in the zip:
-#   standalone (CI release zip, default): stock partition layout, no
-#     multi-boot, no shim:
+#   standalone (CI release zip, default): no multi-boot, no shim, either
+#     partition layout (the super image is sized for the community
+#     layout's 5.5 GiB system, so it fits that and the stock 6 GiB one):
 #       boot     <- boot.img that ZTE LK boots directly
 #       system   <- super.img (system, system_ext, product, vendor)
 #       userdata <- formatted; /data with file-based encryption (FBE v2)
@@ -17,8 +18,10 @@
 #                   staging. No metadata_encryption: FBE keys stay on /data.
 #     Reflashing over a previous standalone install reuses the staged
 #     a530_zap copy from cache (the old `system` is then a super image).
-#     The stock layout is required: the installer refuses a phone with the
-#     developer multi-boot partitions (there `userdata` is not Android's).
+#     The installer prints the layout it found (stock, or the community
+#     vendor layout, where the 512 MiB vendor partition is only the GPU
+#     firmware source) and refuses a phone with the developer multi-boot
+#     partitions (there `userdata` is not Android's).
 #     No los_* partitions, no boot menu or shim needed, misc untouched.
 #   multiboot (AXON7_MULTIBOOT=1, developer builds only):
 #       system   <- super.img
@@ -123,12 +126,18 @@ ui "Preflight: boot cmdline and super partitions OK."
 
 sys=$(part system)
 [ -n "$sys" ] || die "no system partition"
-[ "$(bytes "$sys")" -ge "$super_size" ] || die "partition system is smaller ($(bytes "$sys")) than super ($super_size)"
+# 64-bit compare: TWRP 3.3's busybox test -ge is 32-bit and overflows above
+# 4 GiB (the 22.2 installer hit this on its layout check, fix 6234eb7);
+# shell arithmetic stays 64-bit. Both supported layouts pass this: the
+# super is sized for the community system partition, so the stock 6 GiB
+# partition fits it too.
+[ $(( $(bytes "$sys") >= super_size )) = 1 ] ||
+	die "partition system is smaller ($(bytes "$sys") bytes) than the super image ($super_size bytes): neither the stock nor the community vendor layout"
 
 if [ "$flavour" = standalone ]; then
 	boot=$(part boot); ud=$(part userdata); ca=$(part cache)
 	for v in "boot:$boot" "userdata:$ud" "cache:$ca"; do
-		[ -n "${v#*:}" ] || die "no partition ${v%%:*}: this zip needs the stock partition layout"
+		[ -n "${v#*:}" ] || die "no partition ${v%%:*}: this zip needs the stock or the community vendor layout"
 	done
 	[ "$(bytes "$boot")" -ge "$boot_size" ] || die "partition boot is too small for boot.img ($boot_size)"
 	[ "$(sha1sum < boot.img | cut -d' ' -f1)" = "$(cat boot.img.sha1)" ] || die "boot.img damaged (download again)"
@@ -140,7 +149,18 @@ if [ "$flavour" = standalone ]; then
 	# operation (stock GPT), not something an installer should do silently.
 	lb=$(part los_boot); lm=$(part los_metadata); ld=$(part los_data)
 	if [ -n "$lb$lm$ld" ]; then
-		die "this phone has the multi-boot layout (los_boot/los_metadata/los_data). This zip installs only on the stock partition layout; restore the stock GPT first (writing here would erase the non-Android userdata and the boot menu)"
+		die "this phone has the multi-boot layout (los_boot/los_metadata/los_data). This zip installs on the stock or the community vendor layout; restore the stock GPT first (writing here would erase the non-Android userdata and the boot menu)"
+	fi
+
+	# Both GPT layouts are supported; report which one this phone has. A
+	# physical vendor partition is only the GPU firmware source here - the
+	# ROM reads the staged copy from /metadata, so leftover vendor content
+	# is never written or mounted by the system.
+	oldvendor=$(part vendor)
+	if [ -n "$oldvendor" ]; then
+		ui "Partition layout: community vendor layout (vendor partition present)."
+	else
+		ui "Partition layout: stock (no vendor partition)."
 	fi
 
 	# Find the GPU firmware before writing anything. Sources, in order: a
@@ -163,7 +183,6 @@ if [ "$flavour" = standalone ]; then
 		done
 	}
 	if mount -o ro "$sys" "$old" 2>/dev/null; then mounted="$old $mounted"; fi
-	oldvendor=$(part vendor)
 	if [ -n "$oldvendor" ] && mount -o ro,noload "$oldvendor" "$oldv" 2>/dev/null; then
 		mounted="$oldv $mounted"
 	fi

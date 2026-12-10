@@ -151,7 +151,7 @@ are in `lineageos-24-mainline/PLAN.md` §9. As of the last verified runs:
 | Radio / data | own QMI radio HAL (messaging + voice stub), IPA v2.5 data path implemented; without a SIM WDS answers QMI error 70 (mapped to RadioError 40) |
 | NFC | PN548 AIDL HAL proven with a test-only shim and `pn5xx-raw`; not enabled in default builds (`AXON7_NFC`) |
 | Camera | libcamera + torch HAL; both sensors capture and AE responds. Fingerprint, deep sleep: not done |
-| Release zip | stand-alone (stock layout) by default since 2026-11-21; installer harness 13/13; **not installed on a phone yet**. CI image build failed on a duplicate `nfc_device` SELinux type (fixed 2026-12-08, `57693de`) |
+| Release zip | stand-alone by default since 2026-11-21; **either partition layout** (stock or community vendor, 2026-12-10) with a 64-bit size check fix; installer harness 15/15; **not installed on a phone yet** |
 
 ## 5. Open work, in order
 

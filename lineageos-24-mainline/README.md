@@ -1,9 +1,12 @@
 # LineageOS 24 (Android 17) on mainline Linux for the ZTE Axon 7
 
-Status (2026-12-08): **alpha / developer preview**. The CI workflow builds a
-**stand-alone** TWRP zip (stock partition layout: `boot`, `system`,
-`userdata`, `cache` as Android's persistent `/metadata`), with no
-multi-boot, boot menu or vendor partition. `AXON7_MULTIBOOT=1` keeps the
+Status (2026-12-08, zip updated 2026-12-10): **alpha / developer preview**. The CI workflow builds a
+**stand-alone** TWRP zip (either partition layout: `boot`, `system`,
+`userdata`, `cache` as Android's persistent `/metadata`; the super image is
+sized for the community layout's 5.5 GiB `system`, so the stock 6 GiB
+partition fits it too — no repartitioning in either direction, and an
+existing 512 MiB vendor partition is only read for the GPU firmware),
+with no multi-boot, boot menu or shim. `AXON7_MULTIBOOT=1` keeps the
 developer flavour for the owner's boot-menu slot (not published).
 **The stand-alone install path has only been checked with the offline
 installer harness (`ci/test-installer.sh`, 13 scenarios), not yet on a

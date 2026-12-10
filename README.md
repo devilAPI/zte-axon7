@@ -57,12 +57,13 @@ installed and booted, SELinux enforcing, no denials, stable over hours
 LineageOS 24 on mainline Linux 7.3.1, the same kernel series as Nura, with
 open graphics (Mesa freedreno for the Adreno 530, drm_hwcomposer, minigbm).
 No old Android kernel and no closed-source HAL blobs. The release zip is
-stand-alone: it installs on the stock partition layout (`boot`, `system`,
+stand-alone: it installs on either partition layout (`boot`, `system`,
 `userdata`; the `cache` partition becomes Android's persistent `/metadata`),
-with no multi-boot setup, boot menu or vendor partition. It refuses a phone
-that still has the developer `los_*` partitions. The GPU's `a530_zap`
-firmware is taken from the old ROM in `system`, from a vendor partition, or
-from a previous install's staged copy on `cache`.
+with no multi-boot setup, boot menu or shim — the super image is sized for
+the community layout's `system`, so the stock partition fits it too. It
+refuses a phone that still has the developer `los_*` partitions. The GPU's
+`a530_zap` firmware is taken from the old ROM in `system`, from a vendor
+partition, or from a previous install's staged copy on `cache`.
 
 Works (seen on a phone): boot to the setup wizard and launcher, display
 1440x2560 with brightness, touch and touch keys, Wi-Fi, Bluetooth, speaker
