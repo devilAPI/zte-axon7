@@ -39,7 +39,9 @@ Tested on the phone: boots to the setup wizard and home screen; display 1440x256
 
 Built, not tested yet: headphone playback (jack detection is wired up), vibrator, GPS fix.
 
-Not working: calls, SMS, mobile data (no radio HAL yet; SIM not detected so far), camera, fingerprint (TrustZone-owned), NFC, suspend/deep sleep (short battery life), encryption.
+Suspend works: the phone suspends to idle (s2idle, PSCI cpuidle) with the screen off on battery; it stays awake while USB is plugged in (the charger holds a wakeup source, for stable adb). Standby battery life is not measured yet; the chip does not reach its lowest power state (no cluster/system idle states on this SoC's mainline support), so standby is shorter than on the 4.4-kernel ROMs. `persist.vendor.axon7m.nosuspend=1` brings back a keep-awake wakelock.
+
+Not working: calls, SMS, mobile data (no radio HAL yet; SIM not detected so far), camera, fingerprint (TrustZone-owned), NFC, encryption.
 
 Scrolling is usable but not perfectly smooth (about 13 % janky frames in a scroll benchmark).
 
