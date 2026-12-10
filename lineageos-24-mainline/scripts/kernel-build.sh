@@ -1,8 +1,8 @@
 #!/bin/bash
 # Build the Axon 7 mainline kernel for LineageOS 24 on the build server.
 #
-#   Kernel tree:  /srv/los24/kernel/linux   (linux-stable v7.3.1, shallow, branch
-#                 axon7-android = v7.3.1 + Nura's patch series + our Android patches)
+#   Kernel tree:  /srv/los24/kernel/linux   (linux-stable v7.3.8, shallow, branch
+#                 axon7-android = v7.3.8 + Nura's patch series + our Android patches)
 #   Output:       /srv/los24/kernel/out     (O= build dir)
 #   Staged for the Android build: /srv/los24/kernel/prebuilt/
 #                 Image (raw: the multi-boot shim does not gunzip), dtb/,
@@ -30,6 +30,8 @@
 # a rebuild after a driver change 1-3 min.
 set -euo pipefail
 KSRC=${KSRC:-/srv/los24/kernel/linux}
+# Upstream base tag the series and our patches are ported against.
+KVER=${KVER:-v7.3.8}
 KOUT=${KOUT:-/srv/los24/kernel/out}
 KPRE=${KPRE:-/srv/los24/kernel/prebuilt}
 REPO=${AXON7_REPO:-/srv/los24/axon7/repo}
@@ -80,7 +82,7 @@ setup() {
 		echo "apply $(basename "$p")"
 		git am -q --whitespace=nowarn "$p"
 	done
-	git log --oneline v7.3.1..HEAD 2>/dev/null | wc -l | sed 's/^/commits on top of 7.3.1: /' || true
+	git log --oneline "$KVER"..HEAD 2>/dev/null | wc -l | sed "s/^/commits on top of ${KVER#v}: /" || true
 	# our own patches: plain patch(1), checked by a reverse dry run. git am
 	# would refresh the index first, which re-hashes the whole tree on the
 	# server's busy HDD (an hour); these patches are not git commits here.

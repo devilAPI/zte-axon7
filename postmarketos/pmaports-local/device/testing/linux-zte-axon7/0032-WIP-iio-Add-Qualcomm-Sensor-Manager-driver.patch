@@ -133,7 +133,7 @@ new file mode 100644
 index 000000000..c1f45baee
 --- /dev/null
 +++ b/drivers/iio/common/qcom_smgr/qmi/sns_smgr.c
-@@ -0,0 +1,716 @@
+@@ -0,0 +1,718 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * QMI element info arrays and helper functions for Qualcomm Sensor Manager
@@ -849,6 +849,8 @@ index 000000000..c1f45baee
 +}
 +EXPORT_SYMBOL_GPL(sns_smgr_sensor_type_from_str);
 +
++MODULE_AUTHOR("Yassine Oudjana <y.oudjana@protonmail.com>");
++MODULE_DESCRIPTION("Qualcomm Sensor Manager QMI helpers");
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/iio/common/qcom_smgr/qmi/sns_smgr.h b/drivers/iio/common/qcom_smgr/qmi/sns_smgr.h
 new file mode 100644
