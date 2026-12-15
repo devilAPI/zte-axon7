@@ -1,8 +1,8 @@
 # Handoff: ZTE Axon 7 (A2017G), Nura + LineageOS 24 on mainline Linux
 
-State of 2026-12-08 (sections 4-6 refreshed; 1-3 from 2026-11-14). Written for
-continuing the work on another PC with Claude Code. Section 1 is the prompt to
-paste; the rest is the reference it points to.
+State of 2026-12-15 (22.2 SIM/ICCID fix added to §4b/§5.2; sections 1-3 from
+2026-12-08). Written for continuing the work on another PC with Claude Code.
+Section 1 is the prompt to paste; the rest is the reference it points to.
 
 ## 1. Prompt for Claude Code on the other PC
 
@@ -23,6 +23,11 @@ SELinux, standalone release zips in progress). Work unattended on the phone; the
 (ios/tools/los24-run.sh) needs no hands on the phone. Commit with clear
 messages; push only when asked.
 ```
+
+The 22.2 user-release line (4.4 kernel, users' phones) is coordinated from
+`main` too: state in HANDOFF.md §4b, open work in §5.2 — a build with the
+SIM ICCID fix was running when this was written, and the ramoops ECC kernel
+patch awaits `git am` in the server's kernel fork.
 
 ## 2. Rules from the owner
 
@@ -45,6 +50,14 @@ messages; push only when asked.
 - Push to GitHub once a task is done and its tests pass (owner, 2026-11-21):
   after the privacy/attribution review and merge, push `main` and
   `lineageos-24-mainline`. Do not leave finished, tested work local.
+- **`main` is the release branch** (owner, 2026-12-15). The `linux-7.3.8` and
+  `port/7.3.8` branches are EXPERIMENTAL ONLY (kernel 7.3.8 porting); never
+  base release work on them.
+- **22.2 builds run by push** (owner, 2026-12-15): pushing to `main` with a
+  change under `lineageos-22.2/**` (not Markdown-only) starts the
+  `LineageOS 22.2 zip` workflow on the self-hosted runner; the zip lands in a
+  DRAFT release (~4.5 h, run history has the times). No SSH to the build
+  server needed for a build; publish the draft release only after testing.
 
 ## 2b. How the work is split (coordinator and opencode workers)
 
@@ -153,6 +166,19 @@ are in `lineageos-24-mainline/PLAN.md` §9. As of the last verified runs:
 | Camera | libcamera + torch HAL; both sensors capture and AE responds. Fingerprint, deep sleep: not done |
 | Release zip | stand-alone by default since 2026-11-21; **either partition layout** (stock or community vendor, 2026-12-10) with a 64-bit size check fix; installer harness 15/15; **not installed on a phone yet** |
 
+## 4b. Where things stand (LineageOS 22.2, the user-release line, 2026-12-15)
+
+22.2 is the 4.4-kernel port for users' phones; its tree, build and findings
+live in `lineageos-22.2/` on `main` (README.md has the per-report analysis).
+
+| Area | State |
+|---|---|
+| SIM | Two bugs found and fixed, both in the cuttlefish RIL shim: (1) rild crashed on every GET_SIM_STATUS reply (0001, 2026-12-09 build); (2) the same legacy `RIL_CardStatus_v6` answer carries no `iccid`, so Android 15 never created a subscription — Settings showed no SIM and no PIN prompt even though the card was detected and PIN_REQUIRED was reached (0002, 2026-12-15, commit 51d6e51, build 49582336753 running). Expected after the next build: SIM entry in Settings ("locked (PIN)" with a PIN prompt for PIN SIMs, registration for PIN-less ones) |
+| Reboots | Real and user-correlated (none/microSD/SIM+microSD = stable/frequent/typical); three *different* kernel panic sites captured (binder BUG from system_server, V4L2 oops from the camera daemon, el0 exception via gic_handle_irq) → memory corruption, not one bad driver. All pstore dumps ECC-rotted by the DDR re-init. `kernel-4.4-patches/0039` (ramoops `ecc-size = <16>`) is exported but **not in the server's kernel fork yet** — needs `git am` there before it lands in a zip |
+| Headphones | Route switch is fast (~400 ms, AK4490 powered, unmuted, ISL54405 switched) and the stream runs — but silent. Open: ACDB dev 207 lookup fails at the switch (`Failed to fetch the lookup information of the device 000000CF`, `ACDB AFE returned = -19`), every close hits `CMD_EOS failed`; need an on-device speaker-vs-headphones kernel log diff and `/proc/asound/card0/pcm*/sub0/hw_params` during playback |
+| Root | Magisk Alpha 31.1 works for the 2026-12-12 reporter; older versions boot-looped |
+| Cameras | both work per the 2026-12-12 report |
+
 ## 5. Open work, in order
 
 ### 5.1 LineageOS 24 stand-alone zip: phone test
@@ -165,12 +191,27 @@ GPU. Then publish the draft release.
 ### 5.2 SIM-dependent work (blocks radio, data, camera issues from the 22.2 user report)
 
 Needs a SIM card in the phone (see `to-test.md`): UIM card status, then SMS
-(WMS), data (IPA/rmnet settings), calls (q6voice). The 22.2 release had a
-"SIM not detected" user report; 2026-12-08 the log archive explained it —
-rild crash-looped on every GET_SIM_STATUS reply with a SIM present (legacy
-RIL_CardStatus_v6 rejected by the cuttlefish shim, then a NULL deref) — the
-fix is `lineageos-22.2/port-22.2/aosp/device_google_cuttlefish-0001-legacy-RIL_CardStatus_v6.patch`
-(in the tree, needs the next 22.2 build; the same tests then verify it).
+(WMS), data (IPA/rmnet settings), calls (q6voice). The 22.2 "SIM not
+detected" user report had two layers, both now fixed in the cuttlefish shim
+(`lineageos-22.2/port-22.2/aosp/`, applied by `ci/build-zip.sh`): (1) rild
+crash-looped on every GET_SIM_STATUS reply (0001, legacy RIL_CardStatus_v6
+rejected, then a NULL deref) — confirmed fixed by the 2026-12-12 user logs;
+(2) that same v6 answer carries no iccid, and Android 15 builds the
+subscription from it, so the detected, PIN-locked SIM never appeared in
+Settings and the PIN prompt never showed (0002, the shim now reads EF_ICCID
+itself pre-PIN; `tests/test-cuttlefish-iccid.cpp` verifies the logic).
+**Pending:** the 49582336753 build (~4.5 h) → flash → check Settings shows
+the SIM (locked/PIN prompt with a PIN SIM, registration with a PIN-less one)
+→ then UIM/SMS/data/calls on both 22.2 and LOS 24.
+
+22.2 follow-ups queued behind that build: the ramoops ECC kernel patch
+(`kernel-4.4-patches/0039`) needs `git am` in the server's kernel fork
+(`kernel-4.4/` submodule, branch `axon7`) before the *next* zip so crash
+dumps stop arriving bit-rotted; the headphone silence (ACDB 207 lookup
+failure at the switch) needs an on-device speaker-vs-headphones kernel log
+diff; the reboot pattern (three different panic sites) points at memory
+corruption — collect clean pstore dumps first (ECC patch), a KASAN debug
+kernel if it persists.
 
 ### 5.3 Other LineageOS 24 items
 
@@ -196,4 +237,10 @@ fix (15/15 boots), mobile-data path, NFC HAL. 2026-11-21 the stand-alone
 (stock-layout) zip replaced the multi-boot-only release; 2026-12-08 that
 series was rebased onto the current branch, the installer got single-boot
 safety and an EXIT-trap clean-up, and a duplicate SELinux type that blocked
-the image build was fixed. Details and every run: `lineageos-24-mainline/PLAN.md`.
+the image build was fixed. The 22.2 user-release line: the 2026-11-27
+report exposed the rild crash (shim 0001, in the 2026-12-09 build); the
+2026-12-12 archive confirmed that fix and exposed the missing-ICCID layer
+(shim 0002, 2026-12-15, commit 51d6e51) plus the ECC-rotted panic dumps,
+the SD-correlated reboots and the silent-but-configured headphone DAC.
+Details and every run: `lineageos-24-mainline/PLAN.md`, the 22.2 side in
+`lineageos-22.2/README.md`.
