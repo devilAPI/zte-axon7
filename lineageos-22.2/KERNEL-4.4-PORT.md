@@ -27,6 +27,8 @@ the shim's LineageOS entry. What it took on the phone:
 
 The applied tree is the `kernel-4.4/` submodule (devilAPI/android_kernel_zte_msm8996, branch `axon7`). A copy of the series is in `kernel-4.4-patches/` (`git am` on LineageOS/android_kernel_xiaomi_msm8996 lineage-22.2 at 535079d2fa36).
 
+`0039` (ramoops `ecc-size`, so panic logs survive the DDR re-init of a panic reboot - the 2026-12-12 user dumps were all bit-rotten) is newer than the fork: apply it with `git am kernel-4.4-patches/0039-*.patch` in the submodule before the next build for it to take effect.
+
 | Commit | Subject |
 |---|---|
 | `73201443d4ae` | ARM: dts: msm8996: Add ZTE Axon 7 (ailsa_ii) device tree |

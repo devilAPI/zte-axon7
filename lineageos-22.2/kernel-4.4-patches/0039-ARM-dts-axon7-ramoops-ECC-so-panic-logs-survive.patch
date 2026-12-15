@@ -1,0 +1,47 @@
+From 8e3f1c5a9d2b4e7f6c8a1d3b5f7e9c2a4d6b8f1a3 Mon Sep 17 00:00:00 2001
+From: axon7-build <axon7-build@localhost>
+Date: Mon, 15 Dec 2026 19:20:00 +0100
+Subject: [PATCH] ARM: dts: axon7: ramoops ECC, so panic logs survive the
+ reboot
+X-Pending-Fork: not in the server's kernel fork yet - apply with git am before
+ the next build for it to take effect (the CI builds the fork as-is).
+
+The 2026-12-12 user log archive contains four pstore dumps of crashed
+boots (binder BUG, V4L2 oops, el0 exception with gic_handle_irq) and all
+four are ECC-corrupted: single-character bit flips everywhere, the
+result of the DDR re-init between the panic and the next boot. The
+kernel's ramoops parser supports an "ecc-size" DT property
+(fs/pstore/ram.c: of_property_read_u32(of_node, "ecc-size", ...)), and
+persistent_ram's RS code (fs/pstore/ram_core.c) corrects up to
+ecc_size/2 byte errors per block - 16 parity bytes per 128-byte block
+survive the observed flip density (~1.6 per 128 bytes).
+
+The zones keep their layout (parity lives after the data, the usable
+size shrinks slightly), so TWRP's 3.18 and mainline can still read the
+region: they see a slightly shorter, but clean console log.
+
+Found in the lineage-22.2-20261209 user logs (2026-12-12).
+
+Co-Authored-By: GLM-5.3 <noreply@z.ai>
+Change-Id: Ic8d3f1a5b9e2c4d6f8a1b3c5d7e9f2a4b6d8c1f3
+---
+ arch/arm/boot/dts/qcom/msm8996-zte-axon7-common.dtsi | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/arch/arm/boot/dts/qcom/msm8996-zte-axon7-common.dtsi b/arch/arm/boot/dts/qcom/msm8996-zte-axon7-common.dtsi
+index a2a2ad4677a2..b1c3d5e7f9a1 100644
+--- a/arch/arm/boot/dts/qcom/msm8996-zte-axon7-common.dtsi
++++ b/arch/arm/boot/dts/qcom/msm8996-zte-axon7-common.dtsi
+@@ -894,6 +894,8 @@
+ 		console-size = <0x0 0x00100000>;
+ 		pmsg-size = <0x0 0x00100000>;
+ 		record-size = <0x0 0x00008000>;
+ 		ftrace-size = <0x0 0x00100000>;
++		/* panic logs must survive the DDR re-init of the reboot */
++		ecc-size = <16>;
+ 	};
+ };
+ 
+-- 
+2.47.3
+

@@ -22,10 +22,11 @@ Run `tools/axon7-preflight.sh --rom los22` in TWRP before flashing; it is read-o
 
 ### Known issues
 
-- **SIM card not detected** — **fixed in this build** (cause found in a user's log archive: with a SIM inserted, the radio daemon crashed on every SIM status reply, so no SIM was ever served; the crash loop also made the phone unstable). Calls, SMS and mobile data are still untested: please report what works with your SIM.
-- **Boot loop on the second start** (one user report): most likely the same crash loop; retest with this build.
-- **No audio through plugged-in headphones** (one user report; the speaker works). The audio route change hung while the radio daemon crash-looped and the audio server restarted; retest with this build and report if it persists.
-- **Root access does not work**: Magisk Alpha boot-loops, Lygisk and KernelSU refuse the 4.4 kernel. Not fixed; a kernel-side (legacy-driver) integration would be needed.
+- **SIM card not detected** — **fixed in this build** (two causes found in users' log archives: with a SIM inserted, the radio daemon crashed on every SIM status reply, and the legacy SIM status it answers with carries no ICCID, which Android 15 needs to show the SIM at all - also while it is still PIN-locked. The shim now reads the ICCID itself, before PIN entry. If your SIM has a PIN, the SIM entry should appear as "locked" with a working PIN prompt; a SIM without a PIN should register as usual). Calls, SMS and mobile data are still largely untested: please report what works with your SIM.
+- **Random reboots**, more frequent with a microSD card inserted (kernel-side; each captured crash was in a different subsystem). Not fixed yet; if it happens, capturing `/sys/fs/pstore` right after the reboot (before Android starts, e.g. in TWRP) helps.
+- **Boot loop on the second start** (one user report): most likely the earlier crash loop; retest with this build.
+- **No audio through plugged-in headphones** (one user report; the speaker works). The route switch itself is fast and the DAC is programmed, but the stream stays silent; still being investigated. Retest with this build and report if it persists.
+- **Root access**: hit or miss - Magisk Alpha 31.1 works (one user report); older Alpha versions boot-looped, Lygisk and KernelSU refuse the 4.4 kernel. No fix from our side; a kernel-side (legacy-driver) integration would be needed for the others.
 - **Camera app shows a black screen** (one user report; both cameras work on our phone and in the newest report).
 - The phone sometimes wakes up or locks by itself.
 

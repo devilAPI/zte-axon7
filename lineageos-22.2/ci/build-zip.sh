@@ -95,6 +95,7 @@ aosp_patch frameworks/base "$aosp_patch_dir/frameworks_base-0002-SystemUI-flashl
 aosp_patch system/core "$aosp_patch_dir/system_core-0001-libutils-vendor-refbase-stack.patch"
 aosp_patch system/libhidl "$aosp_patch_dir/system_libhidl-0001-old-constructor-maps.patch"
 aosp_patch device/google/cuttlefish "$aosp_patch_dir/device_google_cuttlefish-0001-legacy-RIL_CardStatus_v6.patch"
+aosp_patch device/google/cuttlefish "$aosp_patch_dir/device_google_cuttlefish-0002-serve-iccid-of-a-pin-locked-sim.patch"
 
 # The device fork on the server carries the port series up to its head; the
 # patches beyond it (the stock-layout 0058/0059 today) are applied for this

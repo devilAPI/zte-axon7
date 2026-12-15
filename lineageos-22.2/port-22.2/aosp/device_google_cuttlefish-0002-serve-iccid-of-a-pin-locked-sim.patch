@@ -1,0 +1,307 @@
+From 4c9e0d1a7b3f5e8c2d6a9147f0b3e5c8d21a7f60 Mon Sep 17 00:00:00 2001
+From: axon7-build <axon7-build@localhost>
+Date: Mon, 15 Dec 2026 18:45:00 +0100
+Subject: [PATCH] radio_1_6: serve the ICCID of a PIN-locked SIM
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The 2026-12-09 fix stopped the rild crash loop, and the user log archive
+of 2026-12-12 shows the SIM now reaching PIN_REQUIRED: the card status is
+served, the USIM app is seen, the radio powers on. But no subscription is
+ever created - Settings shows no SIM at all, and without a subscription
+there is no PIN prompt, so the SIM stays unusable ("SIM not detected").
+
+The reason is the same legacy answer that caused the crash: the 2017
+vendor RIL replies to RIL_REQUEST_GET_SIM_STATUS with a RIL_CardStatus_v6,
+which has no iccid. Android 15 builds the subscription from the ICCID in
+the card status (SubscriptionManagerService.getIccId reads
+UiccSlot.mIccIds, which is only fed by IccCardStatus.iccid while the SIM
+records cannot be read; areUiccAppsEnabledOnCard returns false whenever
+the slot has no ICCID and the log shows "updateSubscription: UICC app
+disabled on slot 0"). Every vendor AIDL HAL fills this field - also for a
+PIN-locked SIM, because EF_ICCID (0x2FE2, under the MF) is readable
+before PIN verification.
+
+Teach the shim to read it itself: while a present card is served without
+an ICCID, issue RIL_REQUEST_SIM_IO (READ BINARY on EF_ICCID, path 3F00,
+no AID - the same request the framework uses for every EF read) with our
+own CommandInfo, so the reply is not forwarded to the framework. Cache
+the BCD-decoded ICCID per slot, fill it and the physicalSlotId (also part
+of the v6 gap, the framework only falls back to phoneId for it) into the
+converted card status, and send RIL_UNSOL_RESPONSE_SIM_STATUS_CHANGED
+from a small detached thread once the ICCID is cached, so the framework
+re-queries the card status and picks the ICCID up.
+
+Notes:
+- RIL_onUnsolicitedResponse takes the radio service lock itself, and the
+  response handler runs under that lock from RIL_onRequestComplete, so
+  the unsolicited kick must not come from the handler's thread.
+- The read is retried on later card statuses, at most 6 times; a card
+  that reports absent resets the counter and drops the cache.
+- Verified by tests/test-cuttlefish-iccid.cpp (BCD vectors, malformed
+  replies, cache/kick state machine, attempt cap and reset).
+
+Co-Authored-By: GLM-5.3 <noreply@z.ai>
+Change-Id: I7d4c9e2a1b8f36d0a5c2e9147f0b3e5c8d21a7f60
+---
+ guest/hals/ril/reference-libril/ril_service.cpp | 219 ++++++++++++++
+ 1 file changed, 219 insertions(+)
+
+diff --git a/guest/hals/ril/reference-libril/ril_service.cpp b/guest/hals/ril/reference-libril/ril_service.cpp
+--- a/guest/hals/ril/reference-libril/ril_service.cpp
++++ b/guest/hals/ril/reference-libril/ril_service.cpp
+@@ -97,6 +97,217 @@
+ RIL_RadioFunctions *s_vendorFunctions = NULL;
+ static CommandInfo *s_commands;
+ 
++// --- axon7: ICCID of a PIN-locked SIM for the framework --------------------
++//
++// The vendor rild answers RIL_REQUEST_GET_SIM_STATUS with a legacy
++// RIL_CardStatus_v6 that carries no iccid/physicalSlotId. Android 15 needs
++// the ICCID in every card status while the SIM is PIN-locked, too:
++// SubscriptionManagerService builds the subscription (and with it the SIM
++// entry and the PIN prompt in Settings) from UiccSlot.getIccId(), which is
++// only fed by the card status while no SIM records can be read. EF_ICCID
++// (0x2FE2, under the MF) is readable before PIN verification, so read it
++// through the vendor's own SIM_IO and serve it with the next card status.
++#include <stdio.h>
++#include <time.h>
++#include <pthread.h>
++
++#define AXON7_ICCID_MAX_ATTEMPTS 6
++
++static pthread_mutex_t s_axon7IccidLock = PTHREAD_MUTEX_INITIALIZER;
++static char s_axon7Iccid[SIM_COUNT][32];   // decimal digits, never logged
++static bool s_axon7IccidValid[SIM_COUNT];
++static bool s_axon7IccidInFlight[SIM_COUNT];
++static int s_axon7IccidAttempts[SIM_COUNT];
++static volatile int s_axon7IccidKickPending[SIM_COUNT];
++
++static int axon7_hexVal(char c) {
++    if (c >= '0' && c <= '9') return c - '0';
++    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
++    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
++    return -1;
++}
++
++// The SIM_IO READ BINARY reply for EF_ICCID: 10 bytes as a hex string, each
++// byte BCD-coded with the low nibble first ("98" -> "89"); the padding
++// nibble 0xF ends the number (with an odd digit count it is the high
++// nibble of the last byte, e.g. "f4" -> "4"). NULL when malformed or
++// shorter than 10 digits.
++static char *axon7_iccidFromBcdHex(const char *hex) {
++    if (hex == NULL) return NULL;
++    size_t n = strlen(hex);
++    if (n < 20 || (n % 2) != 0) return NULL;
++    char *out = (char *)calloc(n + 1, 1);
++    if (out == NULL) return NULL;
++    size_t o = 0;
++    bool pad = false;
++    for (size_t i = 0; i + 1 < n && !pad; i += 2) {
++        int hi = axon7_hexVal(hex[i]);
++        int lo = axon7_hexVal(hex[i + 1]);
++        if (hi < 0 || lo < 0) {
++            free(out);
++            return NULL;
++        }
++        int b = (hi << 4) | lo;
++        int nibbles[2] = { b & 0xF, (b >> 4) & 0xF };
++        for (int j = 0; j < 2 && !pad; j++) {
++            if (nibbles[j] == 0xF) {
++                pad = true;
++            } else if (nibbles[j] > 9) {
++                free(out);
++                return NULL;
++            } else {
++                out[o++] = (char)('0' + nibbles[j]);
++            }
++        }
++    }
++    out[o] = 0;
++    if (o < 10) {
++        free(out);
++        return NULL;
++    }
++    return out;
++}
++
++// The framework only re-queries the card status after a SIM status change
++// indication: send one once the ICCID has been cached, from a thread that
++// holds no radio service lock (RIL_onUnsolicitedResponse takes that lock).
++static void *axon7_simStatusKickThread(void *arg) {
++    int slotId = (int)(intptr_t)arg;
++    struct timespec delay = { 0, 200 * 1000 * 1000 };  // 200 ms
++    nanosleep(&delay, NULL);
++#if defined(ANDROID_MULTI_SIM)
++    RIL_onUnsolicitedResponse(RIL_UNSOL_RESPONSE_SIM_STATUS_CHANGED, NULL, 0,
++            (RIL_SOCKET_ID)slotId);
++#else
++    (void)slotId;
++    RIL_onUnsolicitedResponse(RIL_UNSOL_RESPONSE_SIM_STATUS_CHANGED, NULL, 0);
++#endif
++    s_axon7IccidKickPending[slotId] = 0;
++    return NULL;
++}
++
++static void axon7_kickSimStatus(int slotId) {
++    if (s_axon7IccidKickPending[slotId]) return;
++    pthread_t t;
++    pthread_attr_t attr;
++    pthread_attr_init(&attr);
++    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
++    s_axon7IccidKickPending[slotId] = 1;
++    if (pthread_create(&t, &attr, axon7_simStatusKickThread,
++            (void *)(intptr_t)slotId) != 0) {
++        s_axon7IccidKickPending[slotId] = 0;
++    }
++    pthread_attr_destroy(&attr);
++}
++
++static int axon7_iccidIoResponse(int slotId, int responseType, int serial,
++        RIL_Errno e, void *response, size_t responselen);
++
++static CommandInfo s_axon7IccidIoCommand = {
++        RIL_REQUEST_SIM_IO, axon7_iccidIoResponse };
++
++// Runs as a pRI->pCI->responseFunction from RIL_onRequestComplete, which
++// holds the radio service lock: only the ICCID cache and, on success, the
++// kick thread are touched here.
++static int axon7_iccidIoResponse(int slotId, int responseType, int serial,
++        RIL_Errno e, void *response, size_t responselen) {
++    (void)responseType;
++    (void)serial;
++    int sw1 = -1, sw2 = -1;
++    char *iccid = NULL;
++    if (e == RIL_E_SUCCESS && response != NULL
++            && responselen >= sizeof(RIL_SIM_IO_Response)) {
++        RIL_SIM_IO_Response *io = (RIL_SIM_IO_Response *)response;
++        sw1 = io->sw1;
++        sw2 = io->sw2;
++        if (io->sw1 == 0x90 && io->simResponse != NULL) {
++            iccid = axon7_iccidFromBcdHex(io->simResponse);
++        }
++    }
++    pthread_mutex_lock(&s_axon7IccidLock);
++    s_axon7IccidInFlight[slotId] = false;
++    if (iccid != NULL) {
++        snprintf(s_axon7Iccid[slotId], sizeof(s_axon7Iccid[0]), "%s", iccid);
++        s_axon7IccidValid[slotId] = true;
++    }
++    pthread_mutex_unlock(&s_axon7IccidLock);
++    if (iccid != NULL) {
++        free(iccid);
++        RLOGD("axon7: cached EF_ICCID (%d digits) for slot %d",
++                (int)strlen(s_axon7Iccid[slotId]), slotId);
++        axon7_kickSimStatus(slotId);
++    } else {
++        RLOGD("axon7: EF_ICCID read failed on slot %d (err %d, sw1 %d, sw2 %d)",
++                slotId, (int)e, sw1, sw2);
++    }
++    return 0;
++}
++
++static void axon7_requestIccidIfMissing(int slotId) {
++    pthread_mutex_lock(&s_axon7IccidLock);
++    if (s_axon7IccidValid[slotId] || s_axon7IccidInFlight[slotId]
++            || s_axon7IccidAttempts[slotId] >= AXON7_ICCID_MAX_ATTEMPTS) {
++        pthread_mutex_unlock(&s_axon7IccidLock);
++        return;
++    }
++    s_axon7IccidInFlight[slotId] = true;
++    s_axon7IccidAttempts[slotId]++;
++    pthread_mutex_unlock(&s_axon7IccidLock);
++
++    RIL_SIM_IO_v6 simIo = {};
++    simIo.command = 176;             // READ BINARY (TS 27.007 +CRSM)
++    simIo.fileid = 0x2FE2;           // EF_ICCID
++    simIo.path = strdup("3F00");     // under the MF, readable before PIN
++    simIo.p1 = 0;
++    simIo.p2 = 0;
++    simIo.p3 = 10;                   // EF_ICCID is 10 bytes
++    simIo.data = NULL;
++    simIo.pin2 = NULL;
++    simIo.aidPtr = NULL;
++    if (simIo.path == NULL) {
++        pthread_mutex_lock(&s_axon7IccidLock);
++        s_axon7IccidInFlight[slotId] = false;
++        pthread_mutex_unlock(&s_axon7IccidLock);
++        return;
++    }
++    RequestInfo *pRI = android::addRequestToList(0x2FE2 /* own token */,
++            slotId, RIL_REQUEST_SIM_IO);
++    if (pRI == NULL) {
++        free(simIo.path);
++        pthread_mutex_lock(&s_axon7IccidLock);
++        s_axon7IccidInFlight[slotId] = false;
++        pthread_mutex_unlock(&s_axon7IccidLock);
++        return;
++    }
++    pRI->pCI = &s_axon7IccidIoCommand;
++    CALL_ONREQUEST(RIL_REQUEST_SIM_IO, &simIo, sizeof(simIo), pRI, slotId);
++    free(simIo.path);
++}
++
++static void axon7_forgetCachedIccid(int slotId) {
++    pthread_mutex_lock(&s_axon7IccidLock);
++    if (s_axon7IccidValid[slotId]) {
++        RLOGD("axon7: card no longer present, dropping the cached ICCID of slot %d",
++                slotId);
++    }
++    s_axon7Iccid[slotId][0] = 0;
++    s_axon7IccidValid[slotId] = false;
++    s_axon7IccidAttempts[slotId] = 0;
++    pthread_mutex_unlock(&s_axon7IccidLock);
++}
++
++static bool axon7_takeCachedIccid(int slotId, char *out, size_t outSize) {
++    bool have = false;
++    pthread_mutex_lock(&s_axon7IccidLock);
++    if (s_axon7IccidValid[slotId] && s_axon7Iccid[slotId][0] != 0) {
++        snprintf(out, outSize, "%s", s_axon7Iccid[slotId]);
++        have = true;
++    }
++    pthread_mutex_unlock(&s_axon7IccidLock);
++    return have;
++}
++// --- end axon7 ICCID --------------------------------------------------------
++
+ struct RadioImpl_1_6;
+ struct OemHookImpl;
+ 
+@@ -4939,6 +5150,15 @@
+         RIL_CardStatus_v1_5 legacyCardStatus = {};
+         if (p_cur != NULL && responseLen == sizeof(RIL_CardStatus_v6)) {
+             legacyCardStatus.base.base.base = *(RIL_CardStatus_v6 *) response;
++            // axon7: the v6 answer also lacks physicalSlotId and the ICCID
++            // (which Android 15 needs even while the SIM is PIN-locked).
++            // The slot index is known here; the ICCID comes from the EF_ICCID
++            // read through our own SIM_IO.
++            legacyCardStatus.base.base.physicalSlotId = (uint32_t) slotId;
++            char axon7Iccid[32];
++            if (axon7_takeCachedIccid(slotId, axon7Iccid, sizeof(axon7Iccid))) {
++                legacyCardStatus.base.base.iccid = axon7Iccid;
++            }
+             p_cur = &legacyCardStatus;
+         }
+         if (p_cur == NULL
+@@ -5047,6 +5267,19 @@
+     } else {
+         RLOGE("getIccCardStatusResponse: radioService[%d]->mRadioResponse == NULL", slotId);
+     }
++    // axon7: a PIN-locked SIM never reports its ICCID by itself (the vendor
++    // v6 card status has none), but Android 15 needs it to create the
++    // subscription - and with it the SIM entry and the PIN prompt. Read
++    // EF_ICCID through the vendor's SIM_IO while the card is present and no
++    // usable ICCID was served; the reply below then carries the cached ICCID.
++    if (response != NULL && responseLen == sizeof(RIL_CardStatus_v6)) {
++        RIL_CardStatus_v6 *v6 = (RIL_CardStatus_v6 *) response;
++        if (v6->card_state == RIL_CARDSTATE_PRESENT) {
++            axon7_requestIccidIfMissing(slotId);
++        } else {
++            axon7_forgetCachedIccid(slotId);
++        }
++    }
+     return 0;
+ }
+ 

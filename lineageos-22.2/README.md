@@ -161,6 +161,81 @@ archive of that phone (28 logcat rotations, pstore, TWRP):
   have). Nothing to test on the phone until someone builds a KernelSU-legacy
   kernel or Magisk-on-4.4 logs arrive.
 
+## User report with logs (2026-12-12, `lineage-22.2-20261209`, A2017G, stock layout)
+
+Both cameras work, root achieved with Magisk Alpha 31.1. SIM still not
+detected; reboots correlate with the microSD card (none inserted: mostly
+stable; microSD: frequent; SIM+microSD: typically reboots); music plays on
+the speakers, plugging headphones stays silent and switching takes ~10 s.
+The log archive of that phone (37 logcat files across ~20 boots, pstore of
+four crashed boots):
+
+- **SIM: detected now, but no subscription was created - root cause found
+  and fixed.** The 2026-12-09 fix works: rild stays alive, the framework
+  receives `CARDSTATE_PRESENT` with the USIM app (`APPSTATE_PIN`,
+  `pin1=PINSTATE_ENABLED_NOT_VERIFIED`), the radio powers on and the SIM
+  state reaches `PIN_REQUIRED` (in one boot even SIM records loaded:
+  `EF_LI LOADED`). But the card status is a legacy `RIL_CardStatus_v6`,
+  which has no `iccid` — and Android 15 builds the subscription from it:
+  `UiccSlot.mIccIds` stays empty (`mIccId={0=}`),
+  `areUiccAppsEnabledOnCard` returns false ("updateSubscription: UICC
+  app disabled on slot 0") and `SubscriptionManagerService` never creates
+  a subscription record. Without it Settings shows no SIM at all — and no
+  PIN prompt, so the PIN-locked SIM can never be unlocked. The same v6
+  gap also left `physicalSlotId=-1` (tolerated: the framework falls back
+  to the phone id). Fix:
+  [`port-22.2/aosp/device_google_cuttlefish-0002-serve-iccid-of-a-pin-locked-sim.patch`](port-22.2/aosp/README.md):
+  the shim reads EF_ICCID (MF-level, readable before PIN verification)
+  through the vendor's own `SIM_IO`, caches the BCD-decoded ICCID per
+  slot, serves it with the next card status and kicks the framework with
+  `RIL_UNSOL_RESPONSE_SIM_STATUS_CHANGED`. Verified by
+  [`tests/test-cuttlefish-iccid.cpp`](tests/test-cuttlefish-iccid.cpp).
+  Next build needed; then SIM in slot 1, expect a SIM entry in Settings
+  showing "locked (PIN)" with a working PIN prompt (test with a SIM
+  whose PIN is known), or full service with a PIN-less SIM.
+- **Reboots: the crashes are kernel-side, all captured panics are different,
+  the microSD correlation is real but not explained.** Three readable panic
+  signatures in four pstore dumps (the dumps are ECC-corrupted from the warm
+  reboots, single-bit errors everywhere): an `Internal error: Oops - BUG` in
+  binder (`binder_next` / `binder_inc_ref_for_node` from a system_server
+  binder thread, ~116 s after boot), a V4L2 `video_usercopy` oops from the
+  camera daemon (~23 s), and an el0 exception with `gic_handle_irq` on the
+  stack (~39 s, `ActivityManager` interrupted). Three different subsystems
+  point at memory corruption rather than one bug; the boots with SIM+SD
+  die fastest (one crashed mid SIM-records loading, 30 s after boot).
+  All pstore dumps show the microSD enumerated and healthy
+  (`SDR104 SDXC`, 118 GiB) - the card itself is not the problem. Next
+  step: ramoops ECC is prepared as
+  [`kernel-4.4-patches/0039-ARM-dts-axon7-ramoops-ECC-so-panic-logs-survive.patch`](kernel-4.4-patches/0039-ARM-dts-axon7-ramoops-ECC-so-panic-logs-survive.patch)
+  (`ecc-size = <16>`; the kernel's RS code then corrects up to 8 byte
+  errors per 128-byte block - the observed flip density is ~1.6), which
+  makes the next crash dumps readable; it needs `git am` in the kernel
+  fork before a build. If the corruption pattern persists despite ECC,
+  a KASAN debug kernel is the next step.
+- **Headphones: the route switches, the DAC is programmed - still silent.**
+  The 2026-12-12 logs (without any rild storm) show the full switch works:
+  jack IRQ → `WiredAccessoryManager` → HAL `connect=4` →
+  `out_snd_device(8: headphones-hi-fi)` → mixer path applied → AK4490
+  powered (I2C writes seen), AK8157 clock opened, `mute[OFF]`,
+  `isl54405_sel_gpio` to AK4490 — all within ~400 ms, so the long switch
+  the user perceives is not the routing itself. What is real: on device
+  switch the audio policy binder calls stall for seconds (`TimeCheck
+  second chance` for `setForceUse`/`listAudioPatches`/`listAudioPorts`)
+  and every stream close hits `msm_pcm_playback_close: CMD_EOS failed,
+  cmd_pending 0x8` (the DSP never returns EOS; a ~500 ms close path).
+  The silence itself: the stream runs, unmuted, but the ACDB lookup for
+  the headphone device fails right at the switch
+  (`Failed to fetch the lookup information of the device 000000CF`
+  (=207, the headphones-hi-fi acdb id) and `ACDB AFE returned = -19`)
+  — whether the AFE route to quat-MI2S is then established needs
+  on-device checking (compare a speaker session's kernel log lines).
+  The ~10 s power cycle is the deep-buffer stream going to standby after
+  the music activity paused (screen off) and reopening on the next
+  write — normal, but it hides the silence problem. Retest with a
+  build that has the SIM fix and no crash storm around; if still silent,
+  capture `cat /proc/asound/card0/pcm*/sub0/hw_params` during playback
+  and a speaker-vs-headphones kernel log diff.
+
 | File | Contents |
 | --- | --- |
 | [FLASHING-PLAN.md](FLASHING-PLAN.md) | installing LineageOS 18.1 (or crDroid 7.39) on an A2017G: files, checksums, what the installer checks, backups, EDL rescue |
@@ -169,6 +244,7 @@ archive of that phone (28 logcat rotations, pstore, TWRP):
 | [port-22.2/](port-22.2/) | the device tree forward-port to 22.2 (patch series `device_zte_axon7/0001`-`0059` plus patches to the Android tree in `aosp/`) |
 | [ci/build-zip.sh](ci/build-zip.sh) | CI build of the release zip: applies the AOSP patches, then two builds (vendor / stock layout, each in its own layout-stamped out dir) combined by `ci/combine-zip.py` |
 | [`tests/test-cuttlefish-card-status.cpp`](tests/test-cuttlefish-card-status.cpp) | executable check of the SIM crash fix: old logic segfaults like the phone, patched logic serves the legacy card status (plain, -O0 and ASan/UBSan builds) |
+| [`tests/test-cuttlefish-iccid.cpp`](tests/test-cuttlefish-iccid.cpp) | executable check of the pre-PIN ICCID fix: BCD vectors and malformed replies, cache and kick state machine, attempt cap and reset |
 | [docs/flash-test-20261127-stock-layout.md](docs/flash-test-20261127-stock-layout.md) | flash test of `lineage-22.2-20261127` on ZTE's stock layout (A2017G, TWRP 3.3.1-0) |
 | [ci/monthly-security-update.sh](ci/monthly-security-update.sh) | one script for the monthly upstream security-patch update (below) |
 
