@@ -38,11 +38,16 @@ jobs:
           # one build at a time on the server (same lock as build-zip.sh)
           exec 9>/srv/aosp/build.lock
           flock -n 9 || { echo "ERROR: a build holds /srv/aosp/build.lock; re-run this workflow when it is free"; exit 1; }
+          # repo-tool leaves the checkout (and the monthly updater restores it)
+          # DETACHED at the fork head; a checked-out axon7 branch is fine too.
           branch=$(git rev-parse --abbrev-ref HEAD)
-          [ "$branch" = axon7 ] || { echo "ERROR: kernel fork is on '$branch', not axon7"; exit 1; }
+          [ "$branch" = axon7 ] || [ "$branch" = HEAD ] || { echo "ERROR: kernel fork is on '$branch', expected axon7 or a detached head"; exit 1; }
           [ -z "$(git status --porcelain)" ] || { echo "ERROR: kernel fork is dirty"; exit 1; }
           echo "== before: $(git rev-parse HEAD)"
           git fetch "$fork" axon7
           git merge --ff-only FETCH_HEAD
+          if [ "$branch" = HEAD ] && git show-ref --verify --quiet refs/heads/axon7; then
+            git branch -f axon7 HEAD   # keep the local branch from going stale
+          fi
           echo "== after: $(git rev-parse HEAD)"
           git log --oneline -1
