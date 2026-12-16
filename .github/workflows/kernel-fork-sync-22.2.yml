@@ -1,0 +1,54 @@
+# Fast-forward the build server's 22.2 kernel fork (kernel/zte/msm8996,
+# branch axon7) to the GitHub fork's head
+# (devilAPI/android_kernel_zte_msm8996, branch axon7).
+#
+# The zip CI builds the server's kernel fork AS IS (build-zip.sh only logs its
+# head), so a kernel-4.4-patches/ export reaches a zip only after the server's
+# fork has the commit. Flow for a kernel patch:
+#   1. git am the export in the lineageos-22.2/kernel-4.4 submodule,
+#   2. push the submodule's axon7 branch to the fork,
+#   3. run this workflow once (or, on the home network, ssh root@compiler:
+#      su - build -c "cd /srv/aosp/lineage-22.2/kernel/zte/msm8996 && git pull --ff-only"),
+#   4. push the submodule pointer on main - that push builds the zip.
+#
+# Dispatch only; it builds nothing. It refuses to run while anything holds
+# /srv/aosp/build.lock (the same lock build-zip.sh waits on), and refuses a
+# dirty fork or a non-fast-forward move, so the server's tree is never left
+# between states.
+name: 22.2 kernel fork sync
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sync:
+    runs-on: [self-hosted, axon7-build]
+    timeout-minutes: 5
+    steps:
+      - name: fast-forward kernel/zte/msm8996 to the fork head
+        run: |
+          set -euo pipefail
+          k=${AXON7_TREE:-/srv/aosp/lineage-22.2}/kernel/zte/msm8996
+          cd "$k"
+          # repo names git remotes after the manifest remote ("github"), not
+          # "origin": pick the one that points at the kernel fork.
+          remote=
+          for r in $(git remote); do
+            case "$(git remote get-url "$r")" in
+              *android_kernel_zte_msm8996*) remote=$r; break ;;
+            esac
+          done
+          [ -n "$remote" ] || { echo "ERROR: no remote of kernel/zte/msm8996 points at android_kernel_zte_msm8996"; exit 1; }
+          # one build at a time on the server (same lock as build-zip.sh)
+          exec 9>/srv/aosp/build.lock
+          flock -n 9 || { echo "ERROR: a build holds /srv/aosp/build.lock; re-run this workflow when it is free"; exit 1; }
+          branch=$(git rev-parse --abbrev-ref HEAD)
+          [ "$branch" = axon7 ] || { echo "ERROR: kernel fork is on '$branch', not axon7"; exit 1; }
+          [ -z "$(git status --porcelain)" ] || { echo "ERROR: kernel fork is dirty"; exit 1; }
+          echo "== before: $(git rev-parse HEAD) (remote: $remote)"
+          git fetch "$remote" axon7
+          git merge --ff-only FETCH_HEAD
+          echo "== after: $(git rev-parse HEAD)"
+          git log --oneline -1

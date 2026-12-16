@@ -20,11 +20,16 @@ what still stands between them and a ROM people can daily-drive, in the
 order that unblocks the most. Tell Claude when you start an item; Claude
 does the builds, flashing and adb checks, you do the hands-and-eyes part.
 
-- [ ] **22.2 SIM test** - second phone, SIM in slot 1: flash
-  `lineage-22.2-20261209` (if the phone already runs 20261127, an in-place
-  update skips Format Data), boot, check that the SIM is detected; then
-  calls, SMS, mobile data, one by one (~15 min). If the SIM is still not
-  detected: `adb logcat -b all -d` while inserting it + `adb shell dmesg`.
+- [ ] **22.2 SIM test** - second phone, SIM in slot 1: flash the newest 22.2
+  draft zip (`lineage-22.2-20261216`; it adds the ramoops ECC kernel patch on
+  top of the ICCID fix - if the phone already runs 20261127, an in-place
+  update skips Format Data), boot, check that the SIM appears in Settings
+  ("locked (PIN)" with a working PIN prompt for a PIN SIM, registration for a
+  PIN-less one); then calls, SMS, mobile data, one by one (~15 min). If the
+  SIM still does not appear: `adb logcat -b all -d` while inserting it +
+  `adb shell dmesg`. If it reboots instead: pull `/sys/fs/pstore` in TWRP
+  before anything else boots - with this build's ECC the dump should be
+  readable for the first time.
 - [ ] **24 stand-alone first flash** - the installer has never run on a
   phone: `lineage-24-20261210` on the second phone, expect a
   "Partition layout:" line and "Done. Reboot normally (no boot menu

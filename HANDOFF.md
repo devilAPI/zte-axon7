@@ -25,9 +25,10 @@ messages; push only when asked.
 ```
 
 The 22.2 user-release line (4.4 kernel, users' phones) is coordinated from
-`main` too: state in HANDOFF.md §4b, open work in §5.2 — a build with the
-SIM ICCID fix was running when this was written, and the ramoops ECC kernel
-patch awaits `git am` in the server's kernel fork.
+`main` too: state in HANDOFF.md §4b, open work in §5.2 — the SIM ICCID fix is
+built (`lineageos-22.2-20261215` draft, untested on a phone), and the ramoops
+ECC kernel patch is in the kernel fork and on the server (2026-12-16); a zip
+with both (draft `lineageos-22.2-20261216`) was building when this was updated.
 
 ## 2. Rules from the owner
 
@@ -174,7 +175,7 @@ live in `lineageos-22.2/` on `main` (README.md has the per-report analysis).
 | Area | State |
 |---|---|
 | SIM | Two bugs found and fixed, both in the cuttlefish RIL shim: (1) rild crashed on every GET_SIM_STATUS reply (0001, 2026-12-09 build); (2) the same legacy `RIL_CardStatus_v6` answer carries no `iccid`, so Android 15 never created a subscription — Settings showed no SIM and no PIN prompt even though the card was detected and PIN_REQUIRED was reached (0002, 2026-12-15, commit 51d6e51, build 49582336753 running). Expected after the next build: SIM entry in Settings ("locked (PIN)" with a PIN prompt for PIN SIMs, registration for PIN-less ones) |
-| Reboots | Real and user-correlated (none/microSD/SIM+microSD = stable/frequent/typical); three *different* kernel panic sites captured (binder BUG from system_server, V4L2 oops from the camera daemon, el0 exception via gic_handle_irq) → memory corruption, not one bad driver. All pstore dumps ECC-rotted by the DDR re-init. `kernel-4.4-patches/0039` (ramoops `ecc-size = <16>`) is exported but **not in the server's kernel fork yet** — needs `git am` there before it lands in a zip |
+| Reboots | Real and user-correlated (none/microSD/SIM+microSD = stable/frequent/typical); three *different* kernel panic sites captured (binder BUG from system_server, V4L2 oops from the camera daemon, el0 exception via gic_handle_irq) → memory corruption, not one bad driver. All pstore dumps ECC-rotted by the DDR re-init. `kernel-4.4-patches/0039` (ramoops `ecc-size = <16>`) is in the kernel fork since 2026-12-16 (69414c95; the server's fork follows the GitHub fork via the `22.2 kernel fork sync` dispatch workflow), so the zips from 2026-12-16 on should produce readable dumps |
 | Headphones | Route switch is fast (~400 ms, AK4490 powered, unmuted, ISL54405 switched) and the stream runs — but silent. Open: ACDB dev 207 lookup fails at the switch (`Failed to fetch the lookup information of the device 000000CF`, `ACDB AFE returned = -19`), every close hits `CMD_EOS failed`; need an on-device speaker-vs-headphones kernel log diff and `/proc/asound/card0/pcm*/sub0/hw_params` during playback |
 | Root | Magisk Alpha 31.1 works for the 2026-12-12 reporter; older versions boot-looped |
 | Cameras | both work per the 2026-12-12 report |
@@ -205,13 +206,15 @@ the SIM (locked/PIN prompt with a PIN SIM, registration with a PIN-less one)
 → then UIM/SMS/data/calls on both 22.2 and LOS 24.
 
 22.2 follow-ups queued behind that build: the ramoops ECC kernel patch
-(`kernel-4.4-patches/0039`) needs `git am` in the server's kernel fork
-(`kernel-4.4/` submodule, branch `axon7`) before the *next* zip so crash
-dumps stop arriving bit-rotted; the headphone silence (ACDB 207 lookup
+(`kernel-4.4-patches/0039`) is in the fork (69414c95, 2026-12-16) and on the
+server — flow for kernel patches: `git am` in the `kernel-4.4/` submodule →
+push the fork's `axon7` branch → dispatch the `22.2 kernel fork sync`
+workflow (or ssh on the home network) → push the submodule pointer on main
+(that push builds the zip); the headphone silence (ACDB 207 lookup
 failure at the switch) needs an on-device speaker-vs-headphones kernel log
 diff; the reboot pattern (three different panic sites) points at memory
-corruption — collect clean pstore dumps first (ECC patch), a KASAN debug
-kernel if it persists.
+corruption — collect clean pstore dumps first (the ECC patch is in the
+2026-12-16 zips), a KASAN debug kernel if it persists.
 
 ### 5.3 Other LineageOS 24 items
 

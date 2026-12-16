@@ -190,7 +190,9 @@ four crashed boots):
   slot, serves it with the next card status and kicks the framework with
   `RIL_UNSOL_RESPONSE_SIM_STATUS_CHANGED`. Verified by
   [`tests/test-cuttlefish-iccid.cpp`](tests/test-cuttlefish-iccid.cpp).
-  Next build needed; then SIM in slot 1, expect a SIM entry in Settings
+  Built: the `lineage-22.2-20261215` draft (untested on a phone; the
+  `lineage-22.2-20261216` build adds the ramoops ECC kernel patch on top).
+  Then SIM in slot 1, expect a SIM entry in Settings
   showing "locked (PIN)" with a working PIN prompt (test with a SIM
   whose PIN is known), or full service with a PIN-less SIM.
 - **Reboots: the crashes are kernel-side, all captured panics are different,
@@ -209,9 +211,11 @@ four crashed boots):
   [`kernel-4.4-patches/0039-ARM-dts-axon7-ramoops-ECC-so-panic-logs-survive.patch`](kernel-4.4-patches/0039-ARM-dts-axon7-ramoops-ECC-so-panic-logs-survive.patch)
   (`ecc-size = <16>`; the kernel's RS code then corrects up to 8 byte
   errors per 128-byte block - the observed flip density is ~1.6), which
-  makes the next crash dumps readable; it needs `git am` in the kernel
-  fork before a build. If the corruption pattern persists despite ECC,
-  a KASAN debug kernel is the next step.
+  makes the next crash dumps readable. In the kernel fork since 2026-12-16
+  (69414c95); the server's fork follows the GitHub fork via the
+  `22.2 kernel fork sync` dispatch workflow (`.github/workflows/`), and the
+  zips from `lineage-22.2-20261216` on carry it. If the corruption pattern
+  persists despite ECC, a KASAN debug kernel is the next step.
 - **Headphones: the route switches, the DAC is programmed - still silent.**
   The 2026-12-12 logs (without any rild storm) show the full switch works:
   jack IRQ → `WiredAccessoryManager` → HAL `connect=4` →
