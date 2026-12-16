@@ -31,24 +31,18 @@ jobs:
         run: |
           set -euo pipefail
           k=${AXON7_TREE:-/srv/aosp/lineage-22.2}/kernel/zte/msm8996
+          fork=https://github.com/devilAPI/android_kernel_zte_msm8996.git
           cd "$k"
-          # repo names git remotes after the manifest remote ("github"), not
-          # "origin": pick the one that points at the kernel fork.
-          remote=
-          for r in $(git remote); do
-            case "$(git remote get-url "$r")" in
-              *android_kernel_zte_msm8996*) remote=$r; break ;;
-            esac
-          done
-          [ -n "$remote" ] || { echo "ERROR: no remote of kernel/zte/msm8996 points at android_kernel_zte_msm8996"; exit 1; }
+          echo "== remotes of the kernel checkout:"
+          git remote -v
           # one build at a time on the server (same lock as build-zip.sh)
           exec 9>/srv/aosp/build.lock
           flock -n 9 || { echo "ERROR: a build holds /srv/aosp/build.lock; re-run this workflow when it is free"; exit 1; }
           branch=$(git rev-parse --abbrev-ref HEAD)
           [ "$branch" = axon7 ] || { echo "ERROR: kernel fork is on '$branch', not axon7"; exit 1; }
           [ -z "$(git status --porcelain)" ] || { echo "ERROR: kernel fork is dirty"; exit 1; }
-          echo "== before: $(git rev-parse HEAD) (remote: $remote)"
-          git fetch "$remote" axon7
+          echo "== before: $(git rev-parse HEAD)"
+          git fetch "$fork" axon7
           git merge --ff-only FETCH_HEAD
           echo "== after: $(git rev-parse HEAD)"
           git log --oneline -1
