@@ -68,12 +68,23 @@ mkdir -p "$parts"
 # is skipped when its commit is already present, so this is a no-op unless a
 # repo sync moved a project upstream.
 aosp_patch_dir=$(cd "$here/../port-22.2/aosp" && pwd)
+patch_subject() {	# a format-patch file's commit subject, unwrapped
+	awk '/^Subject: /{
+		sub(/^Subject: (\[PATCH[^\]]*\] )?/, "")
+		s = $0
+		while ((getline line) > 0 && line ~ /^ /) { s = s line }
+		print s; exit
+	}' "$1"
+}
 aosp_patch() {
 	local proj=$1 f=$2
-	# Content-based idempotency: git am commits get a new SHA on every machine,
-	# so the patch's own SHA never matches HEAD. The change being already in
-	# the tree is detected by reverse-applying the patch.
-	if git -C "$tree/$proj" apply --check --reverse "$f" >/dev/null 2>&1; then
+	# Idempotency by commit subject, like the device series below: git am
+	# commits get a new SHA on every machine, and the reverse-apply check
+	# breaks as soon as a later patch of the same project edits an earlier
+	# one's context (cuttlefish 0002 on top of 0001: with both committed,
+	# the reverse AND the forward check of 0001 fail, CI 2026-12-16).
+	# Subjects survive re-exports and re-applies.
+	if git -C "$tree/$proj" log --format=%s | grep -qxF "$(patch_subject "$f")"; then
 		echo "== $proj: $(basename "$f") already applied"
 		return 0
 	fi
@@ -105,14 +116,6 @@ aosp_patch device/google/cuttlefish "$aosp_patch_dir/device_google_cuttlefish-00
 # board config and the "stock" zip gets a vendor image (CI 2026-12-09, caught
 # by combine-zip.py). The monthly updater's AXON7_EXPECT_DEVICE_SHA check ran
 # above, before this; the EXIT trap puts the fork back for it either way.
-patch_subject() {	# a format-patch file's commit subject, unwrapped
-	awk '/^Subject: /{
-		sub(/^Subject: (\[PATCH[^\]]*\] )?/, "")
-		s = $0
-		while ((getline line) > 0 && line ~ /^ /) { s = s line }
-		print s; exit
-	}' "$1"
-}
 dev_head=$(git -c safe.directory='*' -C device/zte/axon7 rev-parse HEAD)
 cleanup() {
 	git -c safe.directory='*' -C "$tree/device/zte/axon7" reset --quiet --hard "$dev_head"

@@ -73,6 +73,15 @@ AOSP_PROJECTS=(frameworks/av frameworks/base system/core system/libhidl)
 
 head_sha() { git -C "$TREE/$1" rev-parse HEAD; }
 
+patch_subject() {  # a format-patch file's commit subject, unwrapped
+  awk '/^Subject: /{
+    sub(/^Subject: (\[PATCH[^\]]*\] )?/, "")
+    s = $0
+    while ((getline line) > 0 && line ~ /^ /) { s = s line }
+    print s; exit
+  }' "$1"
+}
+
 # A previous interrupted restore can leave the port files in the worktree as
 # untracked files while HEAD is on upstream: git checkout then refuses to
 # switch branches. Keep a copy, clean the worktree, and after the checkout
@@ -223,9 +232,12 @@ done
 
 aosp_patch() {
   local proj=$1 f=$2
-  # Content-based idempotency (git am commits get a new SHA on every machine):
-  # the change being already in the tree is detected by reverse-applying.
-  if git -C "$TREE/$proj" apply --check --reverse "$f" >/dev/null 2>&1; then
+  # Idempotency by commit subject, like the CI's device-series check (git am
+  # commits get a new SHA on every machine, and the reverse-apply check breaks
+  # as soon as a later patch of the same project edits an earlier one's
+  # context - cuttlefish 0002 on top of 0001, CI 2026-12-16: a resume of this
+  # script on a half-patched tree must skip both, not fail on 0001).
+  if git -C "$TREE/$proj" log --format=%s | grep -qxF "$(patch_subject "$f")"; then
     echo "== $proj: $(basename "$f") already applied"
     return 0
   fi
@@ -254,6 +266,7 @@ aosp_patch frameworks/base "$PATCHES/port-22.2/aosp/frameworks_base-0002-SystemU
 aosp_patch system/core "$PATCHES/port-22.2/aosp/system_core-0001-libutils-vendor-refbase-stack.patch"
 aosp_patch system/libhidl "$PATCHES/port-22.2/aosp/system_libhidl-0001-old-constructor-maps.patch"
 aosp_patch device/google/cuttlefish "$PATCHES/port-22.2/aosp/device_google_cuttlefish-0001-legacy-RIL_CardStatus_v6.patch"
+aosp_patch device/google/cuttlefish "$PATCHES/port-22.2/aosp/device_google_cuttlefish-0002-serve-iccid-of-a-pin-locked-sim.patch"
 
 # Re-check every patch file against the tree that is about to be built:
 # device/kernel commits are back at the saved SHA; AOSP commits are re-applied.

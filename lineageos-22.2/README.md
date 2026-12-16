@@ -27,8 +27,8 @@ then was an unofficial **LineageOS 18.1 (Android 11)** by blueyfish / rcky844
 Our port (2026-11-07): **LineageOS 22.2 (Android 15) boots to the setup
 wizard** in the triple boot (shim menu entry, `los_boot`, /data on `los_data`, file-based encryption), with the 4.4 kernel port
 ([KERNEL-4.4-PORT.md](KERNEL-4.4-PORT.md)) and the device tree series in
-`port-22.2/` (0001-0059, plus six patches to the Android tree in
-`port-22.2/aosp/` and kernel patches 0001-0038). Developer builds; the
+`port-22.2/` (0001-0059, plus eight patches to the Android tree in
+`port-22.2/aosp/` and kernel patches 0001-0039). Developer builds; the
 2026-11-08 findings below were the first phone runs.
 Confirmed on the phone (2026-11-08): display, touch, USB/adb,
 backlight, Wi-Fi, Bluetooth, NFC, 42 sensors, GPS service, flashlight,
@@ -260,7 +260,8 @@ directory (the script documents the exact commands). It waits for
 `/srv/aosp/build.lock`, records the old `ro.build.version.security_patch`,
 old zip and sha256, proves that all 57 device and 38 kernel patches apply to
 their bases, saves the three forked project heads, syncs `lineage-22.2`
-(`repo sync`, `-j4`), restores the forks, re-applies the six AOSP patches,
+(`repo sync`, `-j4`), restores the forks, re-applies the eight AOSP patches
+(including both cuttlefish RIL shim patches),
 rebuilds the standalone zip (`AXON7_STANDALONE=1`, `-j4`), and writes a
 summary with before/after patch levels and hashes. The vendor patch string
 stays at the level of the 2018 Oreo blobs (`2018-12-01`); only the platform
