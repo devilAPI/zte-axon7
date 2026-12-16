@@ -27,8 +27,9 @@ messages; push only when asked.
 The 22.2 user-release line (4.4 kernel, users' phones) is coordinated from
 `main` too: state in HANDOFF.md §4b, open work in §5.2 — the SIM ICCID fix is
 built (`lineageos-22.2-20261215` draft, untested on a phone), and the ramoops
-ECC kernel patch is in the kernel fork and on the server (2026-12-16); a zip
-with both (draft `lineageos-22.2-20261216`) was building when this was updated.
+ECC kernel patch is in the kernel fork and on the server (2026-12-16); the
+`lineageos-22.2-20261216` draft (ICCID fix + ECC) is built and waiting for a
+phone test.
 
 ## 2. Rules from the owner
 
@@ -201,8 +202,9 @@ rejected, then a NULL deref) — confirmed fixed by the 2026-12-12 user logs;
 subscription from it, so the detected, PIN-locked SIM never appeared in
 Settings and the PIN prompt never showed (0002, the shim now reads EF_ICCID
 itself pre-PIN; `tests/test-cuttlefish-iccid.cpp` verifies the logic).
-**Pending:** the 49582336753 build (~4.5 h) → flash → check Settings shows
-the SIM (locked/PIN prompt with a PIN SIM, registration with a PIN-less one)
+**Pending:** flash the `lineageos-22.2-20261216` draft (ICCID fix + ramoops
+ECC, both verified in its build log) → check Settings shows the SIM
+(locked/PIN prompt with a PIN SIM, registration with a PIN-less one)
 → then UIM/SMS/data/calls on both 22.2 and LOS 24.
 
 22.2 follow-ups queued behind that build: the ramoops ECC kernel patch
